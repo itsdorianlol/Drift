@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mono_black">#000000</color>
+    <color name="mono_canvas">#060607</color>
+    <color name="mono_card">#0F0F11</color>
+    <color name="mono_surface">#18181B</color>
+    <color name="mono_recessed">#09090B</color>
+    <color name="mono_border">#242428</color>
+    <color name="mono_border_strong">#3F3F46</color>
+
+    <color name="mono_white">#FFFFFF</color>
+    <color name="mono_text_primary">#FAFAFA</color>
+    <color name="mono_text_secondary">#A1A1AA</color>
+    <color name="mono_text_muted">#71717A</color>
+</resources>

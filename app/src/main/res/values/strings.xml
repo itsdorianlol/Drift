@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Drift</string>
+    <string name="accessibility_service_label">Drift Touch Engine</string>
+    <string name="accessibility_service_desc">Executes smooth touch taps and continuous holds for Drift pure-vision automation.</string>
+</resources>
