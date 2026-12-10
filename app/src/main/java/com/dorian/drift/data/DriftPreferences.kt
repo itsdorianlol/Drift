@@ -19,6 +19,13 @@ data class NormRect(
 }
 
 class DriftPreferences(context: Context) {
+    companion object {
+        const val DEFAULT_FISH_COLOR = 0x434B5B
+        const val DEFAULT_FISH_TOLERANCE = 18
+        const val DEFAULT_WHITE_BAR_TOLERANCE = 32
+        const val DEFAULT_ARROW_TOLERANCE = 18
+    }
+
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("drift_prefs_v1", Context.MODE_PRIVATE)
 
@@ -43,23 +50,113 @@ class DriftPreferences(context: Context) {
         get() = prefs.getBoolean("auto_reel", true)
         set(v) = prefs.edit().putBoolean("auto_reel", v).apply()
 
-    // Settings
-    var castHoldMs: Int
-        get() = prefs.getInt("cast_hold_ms", 900).coerceIn(200, 2000)
-        set(v) = prefs.edit().putInt("cast_hold_ms", v.coerceIn(200, 2000)).apply()
+    // Rods (presets + custom)
+    private var cachedRods: MutableList<RodProfile>? = null
 
-    var kp: Float
-        get() = prefs.getFloat("pd_kp", 1.65f).coerceIn(0.5f, 3.0f)
-        set(v) = prefs.edit().putFloat("pd_kp", v.coerceIn(0.5f, 3.0f)).apply()
+    fun getRods(): List<RodProfile> {
+        val cur = cachedRods
+        if (cur != null) return cur.toList()
+        val loaded = RodProfile.deserializeList(prefs.getString("rods_json", null)).toMutableList()
+        // Merge in any newly added default presets without losing user edits or custom rods
+        val existingIds = loaded.map { it.id }.toHashSet()
+        for (preset in RodProfile.defaultPresets()) {
+            if (!existingIds.contains(preset.id)) {
+                loaded.add(preset)
+            }
+        }
+        cachedRods = loaded
+        return loaded.toList()
+    }
 
-    var kd: Float
-        get() = prefs.getFloat("pd_kd", 0.24f).coerceIn(0.0f, 1.0f)
-        set(v) = prefs.edit().putFloat("pd_kd", v.coerceIn(0.0f, 1.0f)).apply()
+    private fun saveRods(list: List<RodProfile>) {
+        cachedRods = list.toMutableList()
+        prefs.edit().putString("rods_json", RodProfile.serializeList(list)).apply()
+    }
 
-    var skipShake: Boolean
-        get() = prefs.getBoolean("skip_shake", false)
-        set(v) = prefs.edit().putBoolean("skip_shake", v).apply()
+    var selectedRodId: String
+        get() = prefs.getString("selected_rod_id", "auto_adaptive") ?: "auto_adaptive"
+        set(v) = prefs.edit().putString("selected_rod_id", v).apply()
 
+    fun getActiveRod(): RodProfile {
+        val list = getRods()
+        return list.firstOrNull { it.id == selectedRodId } ?: list.first()
+    }
+
+    fun getActiveRodIndex(): Int {
+        val list = getRods()
+        val idx = list.indexOfFirst { it.id == selectedRodId }
+        return if (idx >= 0) idx else 0
+    }
+
+    fun updateActiveRod(transform: (RodProfile) -> RodProfile): RodProfile {
+        val list = getRods().toMutableList()
+        val idx = list.indexOfFirst { it.id == selectedRodId }.let { if (it >= 0) it else 0 }
+        val updated = transform(list[idx])
+        list[idx] = updated
+        saveRods(list)
+        return updated
+    }
+
+    fun addCustomRod(name: String, base: RodProfile = getActiveRod()): RodProfile {
+        val cleanName = name.trim().ifEmpty { "Custom Rod" }
+        val id = "custom_${System.currentTimeMillis()}"
+        val custom = base.copy(
+            id = id,
+            name = cleanName,
+            isCustom = true
+        )
+        val list = getRods().toMutableList()
+        list.add(custom)
+        saveRods(list)
+        selectedRodId = id
+        return custom
+    }
+
+    fun deleteCustomRod(id: String): Boolean {
+        val list = getRods().toMutableList()
+        val target = list.firstOrNull { it.id == id } ?: return false
+        if (!target.isCustom) return false
+        list.remove(target)
+        saveRods(list)
+        if (selectedRodId == id) {
+            selectedRodId = list.firstOrNull()?.id ?: "auto_adaptive"
+        }
+        return true
+    }
+
+    fun resetActiveRodPreset(): RodProfile? {
+        val cur = getActiveRod()
+        val def = RodProfile.defaultPresets().firstOrNull { it.id == cur.id } ?: return null
+        return updateActiveRod { def }
+    }
+
+    // Color & Pixel Detection Settings
+    var fishColorRgb: Int
+        get() = prefs.getInt("fish_color_rgb", DEFAULT_FISH_COLOR) and 0xFFFFFF
+        set(v) = prefs.edit().putInt("fish_color_rgb", v and 0xFFFFFF).apply()
+
+    var fishColorTolerance: Int
+        get() = prefs.getInt("fish_color_tol", DEFAULT_FISH_TOLERANCE).coerceIn(4, 48)
+        set(v) = prefs.edit().putInt("fish_color_tol", v.coerceIn(4, 48)).apply()
+
+    var whiteBarTolerance: Int
+        get() = prefs.getInt("white_bar_tol", DEFAULT_WHITE_BAR_TOLERANCE).coerceIn(8, 70)
+        set(v) = prefs.edit().putInt("white_bar_tol", v.coerceIn(8, 70)).apply()
+
+    var arrowColorTolerance: Int
+        get() = prefs.getInt("arrow_color_tol", DEFAULT_ARROW_TOLERANCE).coerceIn(4, 48)
+        set(v) = prefs.edit().putInt("arrow_color_tol", v.coerceIn(4, 48)).apply()
+
+    fun resetColorSettings() {
+        prefs.edit()
+            .remove("fish_color_rgb")
+            .remove("fish_color_tol")
+            .remove("white_bar_tol")
+            .remove("arrow_color_tol")
+            .apply()
+    }
+
+    // General Settings
     var autoDetectUi: Boolean
         get() = prefs.getBoolean("auto_detect_ui", true)
         set(v) = prefs.edit().putBoolean("auto_detect_ui", v).apply()
@@ -126,7 +223,7 @@ class DriftPreferences(context: Context) {
     var reelRoi: NormRect
         get() = NormRect(
             prefs.getFloat("reel_l", 0.16f),
-            prefs.getFloat("reel_t", 0.70f),
+            prefs.getFloat("reel_t", 0.72f),
             prefs.getFloat("reel_r", 0.84f),
             prefs.getFloat("reel_b", 0.92f)
         ).clamped()

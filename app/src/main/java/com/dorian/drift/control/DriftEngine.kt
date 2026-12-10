@@ -6,7 +6,9 @@ import android.os.SystemClock
 import com.dorian.drift.data.DriftPreferences
 import com.dorian.drift.data.NormRect
 import com.dorian.drift.service.DriftTouchService
+import com.dorian.drift.vision.BarTrackMode
 import com.dorian.drift.vision.DriftVision
+import com.dorian.drift.vision.ReelFrame
 import com.dorian.drift.webhook.DiscordWebhookClient
 
 enum class DriftState { IDLE, EQUIP, CAST, WAIT_BITE, SHAKE, REEL, COOLDOWN }
@@ -14,7 +16,9 @@ enum class DriftState { IDLE, EQUIP, CAST, WAIT_BITE, SHAKE, REEL, COOLDOWN }
 data class DriftTelemetry(
     val state: DriftState,
     val catches: Int,
-    val summary: String
+    val summary: String,
+    val reelFrame: ReelFrame? = null,
+    val reelDecision: ReelDecision? = null
 )
 
 class DriftEngine(
@@ -44,23 +48,30 @@ class DriftEngine(
     private var equipSent: Boolean = false
 
     fun start() {
+        val rod = prefs.getActiveRod()
         isRunning = true
         catches = 0
         sessionStartMs = SystemClock.elapsedRealtime()
-        reelController.reset()
-        vision.resetLock()
+        reelController.reset(rod.estimatedBarWidth())
+        vision.resetLock(rod.estimatedBarWidth())
 
         if (prefs.webhookEnabled && prefs.webhookNotifySession && prefs.webhookUrl.isNotBlank()) {
             DiscordWebhookClient.sendSessionEvent(prefs.webhookUrl, started = true, catches = 0, durationLabel = "0m 00s")
         }
 
-        transitionTo(if (prefs.autoEquip) DriftState.EQUIP else DriftState.CAST)
+        val firstState = when {
+            prefs.autoEquip -> DriftState.EQUIP
+            prefs.autoCast -> DriftState.CAST
+            prefs.autoShake && !rod.skipShake -> DriftState.SHAKE
+            else -> DriftState.WAIT_BITE
+        }
+        transitionTo(firstState)
     }
 
     fun stop() {
         val wasRunning = isRunning
         isRunning = false
-        vision.resetLock()
+        vision.resetLock(prefs.getActiveRod().estimatedBarWidth())
         DriftTouchService.setHold(context, false, 500f, 500f)
 
         if (wasRunning && prefs.webhookEnabled && prefs.webhookNotifySession && prefs.webhookUrl.isNotBlank()) {
@@ -79,6 +90,7 @@ class DriftEngine(
     }
 
     private fun transitionTo(next: DriftState) {
+        val rod = prefs.getActiveRod()
         state = next
         stateEnteredMs = SystemClock.elapsedRealtime()
         lastActionMs = 0L
@@ -87,13 +99,22 @@ class DriftEngine(
         reelLostFrames = 0
         equipSent = false
         if (next == DriftState.CAST || next == DriftState.COOLDOWN) {
-            vision.resetLock()
+            vision.resetLock(rod.estimatedBarWidth())
         }
         if (next != DriftState.REEL && next != DriftState.CAST) {
             DriftTouchService.setHold(context, false, 500f, 500f)
         }
-        onTelemetry(DriftTelemetry(state, catches, "STATE: ${state.name}"))
+        onTelemetry(DriftTelemetry(state, catches, "${state.name} • ${rod.name}"))
     }
+
+    private fun scanReel(image: Image): ReelFrame = vision.analyzeReel(
+        image = image,
+        roi = prefs.reelRoi,
+        fishColorRgb = prefs.fishColorRgb,
+        fishTol = prefs.fishColorTolerance,
+        whiteTol = prefs.whiteBarTolerance,
+        arrowTol = prefs.arrowColorTolerance
+    )
 
     @Synchronized
     fun onFrame(image: Image, w: Int, h: Int, excludeOverlay: NormRect?) {
@@ -103,6 +124,7 @@ class DriftEngine(
         val dt = if (lastFrameMs > 0L) ((now - lastFrameMs) / 1000f).coerceIn(0.005f, 0.08f) else 0.016f
         lastFrameMs = now
 
+        val rod = prefs.getActiveRod()
         val tapX = prefs.castTapX * w
         val tapY = prefs.castTapY * h
 
@@ -114,7 +136,12 @@ class DriftEngine(
                 if (!equipSent) {
                     val check = vision.detectHotbar(image, prefs.hotbarSlot, fbX, fbY, prefs.autoDetectUi)
                     if (check.equipped) {
-                        transitionTo(if (prefs.autoCast) DriftState.CAST else DriftState.SHAKE)
+                        val next = when {
+                            prefs.autoCast -> DriftState.CAST
+                            prefs.autoShake && !rod.skipShake -> DriftState.SHAKE
+                            else -> DriftState.WAIT_BITE
+                        }
+                        transitionTo(next)
                         return
                     }
                     DriftTouchService.tap(context, check.normX * w, check.normY * h, 45)
@@ -127,7 +154,12 @@ class DriftEngine(
                         )
                     )
                 } else if (now - lastActionMs >= 420L) {
-                    transitionTo(if (prefs.autoCast) DriftState.CAST else DriftState.SHAKE)
+                    val next = when {
+                        prefs.autoCast -> DriftState.CAST
+                        prefs.autoShake && !rod.skipShake -> DriftState.SHAKE
+                        else -> DriftState.WAIT_BITE
+                    }
+                    transitionTo(next)
                 }
             }
 
@@ -136,22 +168,22 @@ class DriftEngine(
                     DriftTouchService.setHold(context, true, tapX, tapY)
                     lastActionMs = now
                 } else if (castReleasedMs == 0L) {
-                    if (now - lastActionMs >= prefs.castHoldMs.toLong()) {
+                    if (now - lastActionMs >= rod.castHoldMs.toLong()) {
                         DriftTouchService.setHold(context, false, tapX, tapY)
                         castReleasedMs = now
                     }
                 } else if (now - castReleasedMs >= 360L) {
-                    val skip = !prefs.autoShake || prefs.skipShake
+                    val skip = !prefs.autoShake || rod.skipShake
                     transitionTo(if (skip) DriftState.WAIT_BITE else DriftState.SHAKE)
                 }
             }
 
             DriftState.WAIT_BITE -> {
-                val reel = vision.analyzeReel(image, prefs.reelRoi)
+                val reel = scanReel(image)
                 if (prefs.autoReel && reel.active) {
                     reelSeenFrames++
                     if (reelSeenFrames >= 2) {
-                        reelController.reset()
+                        reelController.reset(rod.estimatedBarWidth())
                         transitionTo(DriftState.REEL)
                         return
                     }
@@ -159,16 +191,21 @@ class DriftEngine(
                     reelSeenFrames = 0
                 }
                 if (now - stateEnteredMs > 14000L) {
-                    transitionTo(if (prefs.autoEquip) DriftState.EQUIP else DriftState.CAST)
+                    val next = when {
+                        prefs.autoEquip -> DriftState.EQUIP
+                        prefs.autoCast -> DriftState.CAST
+                        else -> DriftState.WAIT_BITE
+                    }
+                    transitionTo(next)
                 }
             }
 
             DriftState.SHAKE -> {
-                val reel = vision.analyzeReel(image, prefs.reelRoi)
+                val reel = scanReel(image)
                 if (prefs.autoReel && reel.active) {
                     reelSeenFrames++
                     if (reelSeenFrames >= 2) {
-                        reelController.reset()
+                        reelController.reset(rod.estimatedBarWidth())
                         transitionTo(DriftState.REEL)
                         return
                     }
@@ -193,23 +230,43 @@ class DriftEngine(
                 }
 
                 if (now - stateEnteredMs > 14000L) {
-                    transitionTo(if (prefs.autoEquip) DriftState.EQUIP else DriftState.CAST)
+                    val next = when {
+                        prefs.autoEquip -> DriftState.EQUIP
+                        prefs.autoCast -> DriftState.CAST
+                        else -> DriftState.SHAKE
+                    }
+                    transitionTo(next)
                 }
             }
 
             DriftState.REEL -> {
                 val t0 = System.nanoTime()
-                val reel = vision.analyzeReel(image, prefs.reelRoi)
+                val reel = scanReel(image)
                 val us = (System.nanoTime() - t0) / 1000L
 
                 if (reel.active) {
                     reelLostFrames = 0
-                    val hold = reelController.computeHold(reel.fishX, reel.barX, reel.barWidth, prefs.kp, prefs.kd, dt)
-                    DriftTouchService.setHold(context, hold, tapX, tapY)
+                    val decision = reelController.compute(reel, rod, dt)
+                    DriftTouchService.setHold(context, decision.hold, tapX, tapY)
+                    val modeTag = when (reel.mode) {
+                        BarTrackMode.WHITE -> if (reel.fishColorMatched) "RGB" else "BAR"
+                        BarTrackMode.ARROW_LEFT -> "ARR<"
+                        BarTrackMode.ARROW_RIGHT -> "ARR>"
+                    }
                     onTelemetry(
                         DriftTelemetry(
-                            DriftState.REEL, catches,
-                            String.format("REEL %dµs • F:%.0f%% B:%.0f%% • %s", us, reel.fishX * 100f, reel.barX * 100f, if (hold) "HOLD" else "REL")
+                            state = DriftState.REEL,
+                            catches = catches,
+                            summary = String.format(
+                                "%s %dµs • F:%.0f%% B:%.0f%% [%.0f%%] • %s",
+                                modeTag, us,
+                                reel.fishX * 100f,
+                                reel.barX * 100f,
+                                reel.barWidth * 100f,
+                                decision.zone.tag
+                            ),
+                            reelFrame = reel,
+                            reelDecision = decision
                         )
                     )
                 } else {
@@ -230,7 +287,8 @@ class DriftEngine(
                     val next = when {
                         prefs.autoEquip -> DriftState.EQUIP
                         prefs.autoCast -> DriftState.CAST
-                        else -> DriftState.SHAKE
+                        prefs.autoShake && !rod.skipShake -> DriftState.SHAKE
+                        else -> DriftState.WAIT_BITE
                     }
                     transitionTo(next)
                 }

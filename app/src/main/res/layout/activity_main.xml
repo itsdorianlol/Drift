@@ -61,7 +61,7 @@
                         android:fontFamily="monospace"
                         android:gravity="center"
                         android:paddingHorizontal="8dp"
-                        android:text="v0.1.0"
+                        android:text="v0.2.0"
                         android:textColor="@color/mono_text_secondary"
                         android:textSize="10sp" />
                 </LinearLayout>
@@ -70,7 +70,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Open-source pure vision macro"
+                    android:text="Pure RGB color &amp; pixel vision macro"
                     android:textColor="@color/mono_text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -367,6 +367,20 @@
             android:textColor="@color/mono_black"
             android:textSize="14sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnOpenSimulator"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_btn_outline"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:text="Offline Fisch Test Simulator"
+            android:textColor="@color/mono_text_primary"
+            android:textSize="13sp" />
 
         <TextView
             android:id="@+id/btnStopCircle"

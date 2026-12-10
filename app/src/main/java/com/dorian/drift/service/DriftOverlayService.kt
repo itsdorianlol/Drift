@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
@@ -26,6 +27,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
@@ -40,10 +42,13 @@ import com.dorian.drift.control.DriftState
 import com.dorian.drift.control.DriftTelemetry
 import com.dorian.drift.data.DriftPreferences
 import com.dorian.drift.data.NormRect
+import com.dorian.drift.data.RodProfile
 import com.dorian.drift.ui.DriftCalibratorView
+import com.dorian.drift.ui.ReelPreviewBarView
 import com.dorian.drift.vision.VisionCaptureManager
 import com.dorian.drift.webhook.DiscordWebhookClient
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class DriftOverlayService : Service() {
 
@@ -87,8 +92,36 @@ class DriftOverlayService : Service() {
     private lateinit var tvPanelStateBadge: TextView
     private lateinit var tvPanelCatches: TextView
     private lateinit var tvTelemetry: TextView
+    private lateinit var reelPreviewBar: ReelPreviewBarView
     private lateinit var btnStartStop: TextView
     private lateinit var tvSlotValue: TextView
+
+    // Rod UI handles
+    private lateinit var tvQuickRodName: TextView
+    private lateinit var tvQuickRodMeta: TextView
+    private lateinit var tvSelectedRodLabel: TextView
+    private lateinit var tvRodDropArrow: TextView
+    private lateinit var layoutRodDropdownList: LinearLayout
+    private lateinit var btnDeleteOrResetRod: TextView
+    private lateinit var tvRodControl: TextView
+    private lateinit var seekRodControl: SeekBar
+    private lateinit var tvCastHold: TextView
+    private lateinit var seekCastHold: SeekBar
+    private lateinit var tvSideBarRatio: TextView
+    private lateinit var seekSideBarRatio: SeekBar
+    private lateinit var tvLeftMult: TextView
+    private lateinit var seekLeftMult: SeekBar
+    private lateinit var tvRightMult: TextView
+    private lateinit var seekRightMult: SeekBar
+    private lateinit var tvAnkleBreak: TextView
+    private lateinit var seekAnkleBreak: SeekBar
+    private lateinit var tvKp: TextView
+    private lateinit var seekKp: SeekBar
+    private lateinit var tvKd: TextView
+    private lateinit var seekKd: SeekBar
+    private lateinit var swAutoAdaptive: SwitchCompat
+    private lateinit var swSkipShake: SwitchCompat
+    private var syncingRodUi = false
 
     override fun onCreate() {
         super.onCreate()
@@ -100,7 +133,7 @@ class DriftOverlayService : Service() {
         capture = VisionCaptureManager(this)
         engine = DriftEngine(this, prefs) { frame ->
             val now = SystemClock.elapsedRealtime()
-            if (now - lastUiMs >= 45L || frame.state == DriftState.IDLE) {
+            if (now - lastUiMs >= 40L || frame.state == DriftState.IDLE) {
                 lastUiMs = now
                 uiHandler.post { renderTelemetry(frame) }
             }
@@ -204,7 +237,7 @@ class DriftOverlayService : Service() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Drift Active")
-            .setContentText(if (withMediaProjection) "Pure Vision 60 FPS running" else "Floating circle ready")
+            .setContentText(if (withMediaProjection) "60 FPS Color & Pixel Vision running" else "Floating circle ready")
             .setSmallIcon(R.drawable.ic_drift_notif)
             .setContentIntent(open)
             .setOngoing(true)
@@ -272,11 +305,21 @@ class DriftOverlayService : Service() {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = 28
-            y = 140
+            y = 100
         }
         overlayParams = params
         bindViews(v)
         wm.addView(v, params)
+    }
+
+    private fun makeEditFocusable(et: EditText) {
+        et.setOnTouchListener { v, ev ->
+            if (ev.action == MotionEvent.ACTION_DOWN) {
+                setOverlayFocusable(true)
+                v.requestFocus()
+            }
+            false
+        }
     }
 
     private fun bindViews(root: View) {
@@ -286,33 +329,63 @@ class DriftOverlayService : Service() {
         tvPanelStateBadge = root.findViewById(R.id.tvPanelStateBadge)
         tvPanelCatches = root.findViewById(R.id.tvPanelCatches)
         tvTelemetry = root.findViewById(R.id.tvTelemetry)
+        reelPreviewBar = root.findViewById(R.id.reelPreviewBar)
         btnStartStop = root.findViewById(R.id.btnStartStop)
         tvSlotValue = root.findViewById(R.id.tvSlotValue)
 
+        tvQuickRodName = root.findViewById(R.id.tvQuickRodName)
+        tvQuickRodMeta = root.findViewById(R.id.tvQuickRodMeta)
+        tvSelectedRodLabel = root.findViewById(R.id.tvSelectedRodLabel)
+        tvRodDropArrow = root.findViewById(R.id.tvRodDropArrow)
+        layoutRodDropdownList = root.findViewById(R.id.layoutRodDropdownList)
+        btnDeleteOrResetRod = root.findViewById(R.id.btnDeleteOrResetRod)
+        tvRodControl = root.findViewById(R.id.tvRodControl)
+        seekRodControl = root.findViewById(R.id.seekRodControl)
+        tvCastHold = root.findViewById(R.id.tvCastHold)
+        seekCastHold = root.findViewById(R.id.seekCastHold)
+        tvSideBarRatio = root.findViewById(R.id.tvSideBarRatio)
+        seekSideBarRatio = root.findViewById(R.id.seekSideBarRatio)
+        tvLeftMult = root.findViewById(R.id.tvLeftMult)
+        seekLeftMult = root.findViewById(R.id.seekLeftMult)
+        tvRightMult = root.findViewById(R.id.tvRightMult)
+        seekRightMult = root.findViewById(R.id.seekRightMult)
+        tvAnkleBreak = root.findViewById(R.id.tvAnkleBreak)
+        seekAnkleBreak = root.findViewById(R.id.seekAnkleBreak)
+        tvKp = root.findViewById(R.id.tvKp)
+        seekKp = root.findViewById(R.id.seekKp)
+        tvKd = root.findViewById(R.id.tvKd)
+        seekKd = root.findViewById(R.id.seekKd)
+        swAutoAdaptive = root.findViewById(R.id.swAutoAdaptive)
+        swSkipShake = root.findViewById(R.id.swSkipShake)
+
         layoutCircle.alpha = prefs.circleOpacity / 100f
 
-        // Circle supports: Drag to move, Tap to expand panel, Long-press to quick Start/Stop!
         attachCircleTouch(layoutCircle)
         attachHeaderDrag(root.findViewById(R.id.layoutPanelHeader))
 
         root.findViewById<View>(R.id.btnMinimizeCircle).setOnClickListener {
             setOverlayFocusable(false)
+            layoutRodDropdownList.visibility = View.GONE
             layoutPanel.visibility = View.GONE
             layoutCircle.visibility = View.VISIBLE
         }
 
-        // Tabs
+        // 4 Monochrome Tabs
         val tabBasics = root.findViewById<TextView>(R.id.tabBasics)
-        val tabSettings = root.findViewById<TextView>(R.id.tabSettings)
+        val tabRods = root.findViewById<TextView>(R.id.tabRods)
+        val tabVision = root.findViewById<TextView>(R.id.tabVision)
         val tabWebhook = root.findViewById<TextView>(R.id.tabWebhook)
         val panelBasics = root.findViewById<View>(R.id.panelBasics)
-        val panelSettings = root.findViewById<View>(R.id.panelSettings)
+        val panelRods = root.findViewById<View>(R.id.panelRods)
+        val panelVision = root.findViewById<View>(R.id.panelVision)
         val panelWebhook = root.findViewById<View>(R.id.panelWebhook)
 
         fun selectTab(idx: Int) {
             setOverlayFocusable(false)
-            val tabs = listOf(tabBasics, tabSettings, tabWebhook)
-            val panels = listOf(panelBasics, panelSettings, panelWebhook)
+            layoutRodDropdownList.visibility = View.GONE
+            tvRodDropArrow.text = "▾"
+            val tabs = listOf(tabBasics, tabRods, tabVision, tabWebhook)
+            val panels = listOf(panelBasics, panelRods, panelVision, panelWebhook)
             tabs.forEachIndexed { i, tv ->
                 if (i == idx) {
                     tv.setBackgroundResource(R.drawable.bg_btn_white)
@@ -327,10 +400,15 @@ class DriftOverlayService : Service() {
             }
         }
         tabBasics.setOnClickListener { selectTab(0) }
-        tabSettings.setOnClickListener { selectTab(1) }
-        tabWebhook.setOnClickListener { selectTab(2) }
+        tabRods.setOnClickListener { selectTab(1) }
+        tabVision.setOnClickListener { selectTab(2) }
+        tabWebhook.setOnClickListener { selectTab(3) }
 
-        // Basics tab
+        // ==================== TAB 1: BASICS ====================
+        root.findViewById<View>(R.id.btnQuickRodPrev).setOnClickListener { cycleRod(-1) }
+        root.findViewById<View>(R.id.btnQuickRodNext).setOnClickListener { cycleRod(1) }
+        root.findViewById<View>(R.id.btnQuickRodJump).setOnClickListener { selectTab(1) }
+
         tvSlotValue.text = prefs.hotbarSlot.toString()
         root.findViewById<View>(R.id.btnSlotDec).setOnClickListener {
             prefs.hotbarSlot = (prefs.hotbarSlot - 1).coerceIn(1, 9)
@@ -359,42 +437,187 @@ class DriftOverlayService : Service() {
 
         btnStartStop.setOnClickListener { toggleRun() }
 
-        // Settings tab
-        val tvCastHold = root.findViewById<TextView>(R.id.tvCastHold)
-        val seekCastHold = root.findViewById<SeekBar>(R.id.seekCastHold)
-        val tvKp = root.findViewById<TextView>(R.id.tvKp)
-        val seekKp = root.findViewById<SeekBar>(R.id.seekKp)
-        val tvKd = root.findViewById<TextView>(R.id.tvKd)
-        val seekKd = root.findViewById<SeekBar>(R.id.seekKd)
+        // ==================== TAB 2: RODS ====================
+        root.findViewById<View>(R.id.btnToggleRodList).setOnClickListener {
+            setOverlayFocusable(false)
+            val show = layoutRodDropdownList.visibility != View.VISIBLE
+            if (show) rebuildRodDropdownList()
+            layoutRodDropdownList.visibility = if (show) View.VISIBLE else View.GONE
+            tvRodDropArrow.text = if (show) "▴" else "▾"
+        }
+
+        val etCustomRodName = root.findViewById<EditText>(R.id.etCustomRodName)
+        makeEditFocusable(etCustomRodName)
+
+        root.findViewById<View>(R.id.btnAddCustomRod).setOnClickListener {
+            setOverlayFocusable(false)
+            val name = etCustomRodName.text.toString().trim()
+            if (name.isEmpty()) {
+                Toast.makeText(this, "Enter a custom rod name first", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val created = prefs.addCustomRod(name)
+            etCustomRodName.setText("")
+            syncRodControls(created)
+            layoutRodDropdownList.visibility = View.GONE
+            tvRodDropArrow.text = "▾"
+            Toast.makeText(this, "Added custom rod: ${created.name}", Toast.LENGTH_SHORT).show()
+        }
+
+        btnDeleteOrResetRod.setOnClickListener {
+            val active = prefs.getActiveRod()
+            if (active.isCustom) {
+                prefs.deleteCustomRod(active.id)
+                syncRodControls(prefs.getActiveRod())
+                Toast.makeText(this, "Deleted custom rod: ${active.name}", Toast.LENGTH_SHORT).show()
+            } else {
+                val reset = prefs.resetActiveRodPreset()
+                if (reset != null) {
+                    syncRodControls(reset)
+                    Toast.makeText(this, "Reset ${reset.name} to preset defaults", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        seekRodControl.setOnSeekBarChangeListener(simpleSeek { p ->
+            if (syncingRodUi) return@simpleSeek
+            val ctrl = (-0.15f + p * 0.01f).coerceIn(-0.15f, 0.35f)
+            val updated = prefs.updateActiveRod { it.copy(control = ctrl) }
+            updateRodLabels(updated)
+        })
+
+        seekCastHold.setOnSeekBarChangeListener(simpleSeek { p ->
+            if (syncingRodUi) return@simpleSeek
+            val ms = 200 + p
+            val updated = prefs.updateActiveRod { it.copy(castHoldMs = ms) }
+            updateRodLabels(updated)
+        })
+
+        seekSideBarRatio.setOnSeekBarChangeListener(simpleSeek { p ->
+            if (syncingRodUi) return@simpleSeek
+            val ratio = (0.30f + p * 0.01f).coerceIn(0.30f, 0.90f)
+            val updated = prefs.updateActiveRod { it.copy(sideBarRatio = ratio) }
+            updateRodLabels(updated)
+        })
+
+        seekLeftMult.setOnSeekBarChangeListener(simpleSeek { p ->
+            if (syncingRodUi) return@simpleSeek
+            val mult = (0.50f + p * 0.01f).coerceIn(0.50f, 1.80f)
+            val updated = prefs.updateActiveRod { it.copy(leftMult = mult) }
+            updateRodLabels(updated)
+        })
+
+        seekRightMult.setOnSeekBarChangeListener(simpleSeek { p ->
+            if (syncingRodUi) return@simpleSeek
+            val mult = (0.50f + p * 0.01f).coerceIn(0.50f, 1.80f)
+            val updated = prefs.updateActiveRod { it.copy(rightMult = mult) }
+            updateRodLabels(updated)
+        })
+
+        seekAnkleBreak.setOnSeekBarChangeListener(simpleSeek { p ->
+            if (syncingRodUi) return@simpleSeek
+            val ab = (p * 0.01f).coerceIn(0.0f, 1.20f)
+            val updated = prefs.updateActiveRod { it.copy(ankleBreak = ab) }
+            updateRodLabels(updated)
+        })
+
+        seekKp.setOnSeekBarChangeListener(simpleSeek { p ->
+            if (syncingRodUi) return@simpleSeek
+            val v = (0.50f + p * 0.01f).coerceIn(0.50f, 3.00f)
+            val updated = prefs.updateActiveRod { it.copy(kp = v) }
+            updateRodLabels(updated)
+        })
+
+        seekKd.setOnSeekBarChangeListener(simpleSeek { p ->
+            if (syncingRodUi) return@simpleSeek
+            val v = (p * 0.01f).coerceIn(0.0f, 1.00f)
+            val updated = prefs.updateActiveRod { it.copy(kd = v) }
+            updateRodLabels(updated)
+        })
+
+        swAutoAdaptive.setOnCheckedChangeListener { _, checked ->
+            if (syncingRodUi) return@setOnCheckedChangeListener
+            val updated = prefs.updateActiveRod { it.copy(autoAdaptive = checked) }
+            updateRodLabels(updated)
+        }
+
+        swSkipShake.setOnCheckedChangeListener { _, checked ->
+            if (syncingRodUi) return@setOnCheckedChangeListener
+            val updated = prefs.updateActiveRod { it.copy(skipShake = checked) }
+            updateRodLabels(updated)
+        }
+
+        syncRodControls(prefs.getActiveRod())
+
+        // ==================== TAB 3: VISION (COLOR & PIXEL) ====================
+        val viewFishSwatch = root.findViewById<View>(R.id.viewFishSwatch)
+        val etFishColorHex = root.findViewById<EditText>(R.id.etFishColorHex)
+        val tvFishTol = root.findViewById<TextView>(R.id.tvFishTol)
+        val seekFishTol = root.findViewById<SeekBar>(R.id.seekFishTol)
+        val tvWhiteTol = root.findViewById<TextView>(R.id.tvWhiteTol)
+        val seekWhiteTol = root.findViewById<SeekBar>(R.id.seekWhiteTol)
+        val tvArrowTol = root.findViewById<TextView>(R.id.tvArrowTol)
+        val seekArrowTol = root.findViewById<SeekBar>(R.id.seekArrowTol)
         val tvOpacity = root.findViewById<TextView>(R.id.tvOpacity)
         val seekOpacity = root.findViewById<SeekBar>(R.id.seekOpacity)
+        val swAutoDetectUi = root.findViewById<SwitchCompat>(R.id.swAutoDetectUi)
 
-        tvCastHold.text = "Cast Hold: ${prefs.castHoldMs} ms"
-        seekCastHold.progress = (prefs.castHoldMs - 200).coerceIn(0, 1800)
-        seekCastHold.setOnSeekBarChangeListener(simpleSeek { p ->
-            val ms = 200 + p
-            prefs.castHoldMs = ms
-            tvCastHold.text = "Cast Hold: $ms ms"
+        makeEditFocusable(etFishColorHex)
+
+        fun syncVisionControls() {
+            val rgb = prefs.fishColorRgb
+            val hex = String.format("#%06X", rgb and 0xFFFFFF)
+            etFishColorHex.setText(hex)
+            viewFishSwatch.setBackgroundColor(0xFF000000.toInt() or (rgb and 0xFFFFFF))
+
+            tvFishTol.text = "Fish RGB Tolerance: ${prefs.fishColorTolerance}"
+            seekFishTol.progress = (prefs.fishColorTolerance - 4).coerceIn(0, 44)
+
+            tvWhiteTol.text = "White Bar Tolerance (#FFF): ${prefs.whiteBarTolerance}"
+            seekWhiteTol.progress = (prefs.whiteBarTolerance - 8).coerceIn(0, 62)
+
+            tvArrowTol.text = "Arrow Tolerance (#848587): ${prefs.arrowColorTolerance}"
+            seekArrowTol.progress = (prefs.arrowColorTolerance - 4).coerceIn(0, 44)
+
+            tvOpacity.text = "Circle Opacity: ${prefs.circleOpacity}%"
+            seekOpacity.progress = (prefs.circleOpacity - 40).coerceIn(0, 60)
+            layoutCircle.alpha = prefs.circleOpacity / 100f
+
+            swAutoDetectUi.isChecked = prefs.autoDetectUi
+        }
+        syncVisionControls()
+
+        root.findViewById<View>(R.id.btnApplyFishHex).setOnClickListener {
+            setOverlayFocusable(false)
+            val raw = etFishColorHex.text.toString().trim().removePrefix("#")
+            val parsed = raw.toIntOrNull(16)
+            if (raw.length == 6 && parsed != null) {
+                prefs.fishColorRgb = parsed and 0xFFFFFF
+                syncVisionControls()
+                Toast.makeText(this, "Fish color set to #${raw.uppercase()}", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Use 6-digit hex (e.g. #434B5B)", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        seekFishTol.setOnSeekBarChangeListener(simpleSeek { p ->
+            val tol = 4 + p
+            prefs.fishColorTolerance = tol
+            tvFishTol.text = "Fish RGB Tolerance: $tol"
         })
 
-        tvKp.text = String.format("Sensitivity (Kp): %.2f", prefs.kp)
-        seekKp.progress = ((prefs.kp - 0.5f) * 100f).toInt().coerceIn(0, 250)
-        seekKp.setOnSeekBarChangeListener(simpleSeek { p ->
-            val v = 0.5f + p / 100f
-            prefs.kp = v
-            tvKp.text = String.format("Sensitivity (Kp): %.2f", v)
+        seekWhiteTol.setOnSeekBarChangeListener(simpleSeek { p ->
+            val tol = 8 + p
+            prefs.whiteBarTolerance = tol
+            tvWhiteTol.text = "White Bar Tolerance (#FFF): $tol"
         })
 
-        tvKd.text = String.format("Damping (Kd): %.2f", prefs.kd)
-        seekKd.progress = (prefs.kd * 100f).toInt().coerceIn(0, 100)
-        seekKd.setOnSeekBarChangeListener(simpleSeek { p ->
-            val v = p / 100f
-            prefs.kd = v
-            tvKd.text = String.format("Damping (Kd): %.2f", v)
+        seekArrowTol.setOnSeekBarChangeListener(simpleSeek { p ->
+            val tol = 4 + p
+            prefs.arrowColorTolerance = tol
+            tvArrowTol.text = "Arrow Tolerance (#848587): $tol"
         })
 
-        tvOpacity.text = "Circle Opacity: ${prefs.circleOpacity}%"
-        seekOpacity.progress = (prefs.circleOpacity - 40).coerceIn(0, 60)
         seekOpacity.setOnSeekBarChangeListener(simpleSeek { p ->
             val pct = 40 + p
             prefs.circleOpacity = pct
@@ -402,19 +625,20 @@ class DriftOverlayService : Service() {
             layoutCircle.alpha = pct / 100f
         })
 
-        val swSkipShake = root.findViewById<SwitchCompat>(R.id.swSkipShake)
-        val swAutoDetectUi = root.findViewById<SwitchCompat>(R.id.swAutoDetectUi)
-        swSkipShake.isChecked = prefs.skipShake
-        swAutoDetectUi.isChecked = prefs.autoDetectUi
-        swSkipShake.setOnCheckedChangeListener { _, c -> prefs.skipShake = c }
         swAutoDetectUi.setOnCheckedChangeListener { _, c -> prefs.autoDetectUi = c }
+
+        root.findViewById<View>(R.id.btnResetColors).setOnClickListener {
+            prefs.resetColorSettings()
+            syncVisionControls()
+            Toast.makeText(this, "Fisch RGB colors reset (#434B5B)", Toast.LENGTH_SHORT).show()
+        }
 
         root.findViewById<View>(R.id.btnResetCalib).setOnClickListener {
             prefs.resetCalibration()
             Toast.makeText(this, "Calibration reset", Toast.LENGTH_SHORT).show()
         }
 
-        // Webhook tab
+        // ==================== TAB 4: WEBHOOK ====================
         val swWebhookEnabled = root.findViewById<SwitchCompat>(R.id.swWebhookEnabled)
         val etWebhookUrl = root.findViewById<EditText>(R.id.etOverlayWebhookUrl)
         val swWebhookSession = root.findViewById<SwitchCompat>(R.id.swWebhookSession)
@@ -423,19 +647,12 @@ class DriftOverlayService : Service() {
 
         swWebhookEnabled.isChecked = prefs.webhookEnabled
         etWebhookUrl.setText(prefs.webhookUrl)
-        swWebhookSession.isChecked = prefs.webhookSessionOrDefault()
+        swWebhookSession.isChecked = prefs.webhookNotifySession
         tvMilestoneVal.text = prefs.webhookCatchInterval.toString()
 
         swWebhookEnabled.setOnCheckedChangeListener { _, c -> prefs.webhookEnabled = c }
         swWebhookSession.setOnCheckedChangeListener { _, c -> prefs.webhookNotifySession = c }
-
-        etWebhookUrl.setOnTouchListener { v, ev ->
-            if (ev.action == MotionEvent.ACTION_DOWN) {
-                setOverlayFocusable(true)
-                v.requestFocus()
-            }
-            false
-        }
+        makeEditFocusable(etWebhookUrl)
 
         val steps = listOf(1, 5, 10, 25, 50)
         root.findViewById<View>(R.id.btnMilestoneDec).setOnClickListener {
@@ -472,7 +689,80 @@ class DriftOverlayService : Service() {
         }
     }
 
-    private fun DriftPreferences.webhookSessionOrDefault(): Boolean = webhookNotifySession
+    private fun cycleRod(delta: Int) {
+        val list = prefs.getRods()
+        if (list.isEmpty()) return
+        val curIdx = prefs.getActiveRodIndex()
+        val nextIdx = (curIdx + delta + list.size) % list.size
+        val chosen = list[nextIdx]
+        prefs.selectedRodId = chosen.id
+        syncRodControls(chosen)
+    }
+
+    private fun rebuildRodDropdownList() {
+        layoutRodDropdownList.removeAllViews()
+        val activeId = prefs.selectedRodId
+        val rods = prefs.getRods()
+        for (rod in rods) {
+            val selected = (rod.id == activeId)
+            val row = TextView(themedContext).apply {
+                val suffix = if (rod.isCustom) " [Custom]" else String.format(" (%+.2f)", rod.control)
+                text = "${rod.name}$suffix"
+                textSize = 11f
+                setPadding(22, 16, 22, 16)
+                if (selected) {
+                    setBackgroundResource(R.drawable.bg_btn_white)
+                    setTextColor(Color.BLACK)
+                } else {
+                    background = null
+                    setTextColor(ContextCompat.getColor(themedContext, R.color.mono_text_primary))
+                }
+                setOnClickListener {
+                    prefs.selectedRodId = rod.id
+                    syncRodControls(rod)
+                    layoutRodDropdownList.visibility = View.GONE
+                    tvRodDropArrow.text = "▾"
+                }
+            }
+            layoutRodDropdownList.addView(
+                row,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            )
+        }
+    }
+
+    private fun syncRodControls(rod: RodProfile) {
+        syncingRodUi = true
+        updateRodLabels(rod)
+        seekRodControl.progress = ((rod.control + 0.15f) * 100f).roundToInt().coerceIn(0, 50)
+        seekCastHold.progress = (rod.castHoldMs - 200).coerceIn(0, 1800)
+        seekSideBarRatio.progress = ((rod.sideBarRatio - 0.30f) * 100f).roundToInt().coerceIn(0, 60)
+        seekLeftMult.progress = ((rod.leftMult - 0.50f) * 100f).roundToInt().coerceIn(0, 130)
+        seekRightMult.progress = ((rod.rightMult - 0.50f) * 100f).roundToInt().coerceIn(0, 130)
+        seekAnkleBreak.progress = (rod.ankleBreak * 100f).roundToInt().coerceIn(0, 120)
+        seekKp.progress = ((rod.kp - 0.50f) * 100f).roundToInt().coerceIn(0, 250)
+        seekKd.progress = (rod.kd * 100f).roundToInt().coerceIn(0, 100)
+        swAutoAdaptive.isChecked = rod.autoAdaptive
+        swSkipShake.isChecked = rod.skipShake
+        syncingRodUi = false
+    }
+
+    private fun updateRodLabels(rod: RodProfile) {
+        tvQuickRodName.text = rod.name
+        val skipTag = if (rod.skipShake) " • INSTANT" else ""
+        tvQuickRodMeta.text = String.format("CTRL %+.2f • EDGE %.2f%s", rod.control, rod.sideBarRatio, skipTag)
+        tvSelectedRodLabel.text = if (rod.isCustom) "${rod.name} [Custom]" else rod.name
+        btnDeleteOrResetRod.text = if (rod.isCustom) "Delete" else "Reset"
+
+        tvRodControl.text = String.format("Control: %+.2f (Bar ~%.0f%%)", rod.control, rod.estimatedBarWidth() * 100f)
+        tvCastHold.text = "Cast Hold: ${rod.castHoldMs} ms"
+        tvSideBarRatio.text = String.format("Bar L/R Edge Ratio: %.2f", rod.sideBarRatio)
+        tvLeftMult.text = String.format("Bar Left Mult: %.2f", rod.leftMult)
+        tvRightMult.text = String.format("Bar Right Mult: %.2f", rod.rightMult)
+        tvAnkleBreak.text = String.format("Ankle-Break Brake: %.2f", rod.ankleBreak)
+        tvKp.text = String.format("Sensitivity (Kp): %.2f", rod.kp)
+        tvKd.text = String.format("Damping (Kd): %.2f", rod.kd)
+    }
 
     private fun simpleSeek(onChange: (Int) -> Unit): SeekBar.OnSeekBarChangeListener {
         return object : SeekBar.OnSeekBarChangeListener {
@@ -512,6 +802,7 @@ class DriftOverlayService : Service() {
         tvPanelStateBadge.text = frame.state.name
         tvPanelCatches.text = frame.catches.toString()
         tvTelemetry.text = frame.summary
+        reelPreviewBar.update(frame.reelFrame, frame.reelDecision)
 
         if (engine.isRunning) {
             layoutCircle.setBackgroundResource(R.drawable.bg_circle_active)

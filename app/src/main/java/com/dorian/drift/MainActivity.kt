@@ -140,6 +140,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        findViewById<View>(R.id.btnOpenSimulator).setOnClickListener {
+            startActivity(Intent(this, com.dorian.drift.ui.ReelSimulatorActivity::class.java))
+        }
+
         findViewById<View>(R.id.btnStopCircle).setOnClickListener {
             try {
                 startService(Intent(this, DriftOverlayService::class.java).apply {

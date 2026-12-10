@@ -34,11 +34,11 @@
     <!-- EXPANDED MONOCHROME CONTROL PANEL -->
     <LinearLayout
         android:id="@+id/layoutPanel"
-        android:layout_width="312dp"
+        android:layout_width="324dp"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_panel"
         android:orientation="vertical"
-        android:padding="14dp"
+        android:padding="13dp"
         android:visibility="gone">
 
         <!-- DRAGGABLE HEADER -->
@@ -48,7 +48,7 @@
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingBottom="12dp">
+            android:paddingBottom="10dp">
 
             <ImageView
                 android:layout_width="20dp"
@@ -109,10 +109,10 @@
                 android:textSize="15sp" />
         </LinearLayout>
 
-        <!-- MONOCHROME SEGMENTED TABS -->
+        <!-- MONOCHROME SEGMENTED TABS (4 TABS) -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="34dp"
+            android:layout_height="32dp"
             android:background="@drawable/bg_recessed"
             android:orientation="horizontal"
             android:padding="3dp">
@@ -129,11 +129,11 @@
                 android:gravity="center"
                 android:text="Basics"
                 android:textColor="@color/mono_black"
-                android:textSize="11sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/tabSettings"
+                android:id="@+id/tabRods"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
@@ -141,9 +141,22 @@
                 android:focusable="true"
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
-                android:text="Settings"
+                android:text="Rods"
                 android:textColor="@color/mono_text_secondary"
-                android:textSize="11sp" />
+                android:textSize="10sp" />
+
+            <TextView
+                android:id="@+id/tabVision"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:text="Vision"
+                android:textColor="@color/mono_text_secondary"
+                android:textSize="10sp" />
 
             <TextView
                 android:id="@+id/tabWebhook"
@@ -156,7 +169,7 @@
                 android:gravity="center"
                 android:text="Webhook"
                 android:textColor="@color/mono_text_secondary"
-                android:textSize="11sp" />
+                android:textSize="10sp" />
         </LinearLayout>
 
         <!-- ==================== TAB 1: BASICS ==================== -->
@@ -164,17 +177,85 @@
             android:id="@+id/panelBasics"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="10dp"
             android:orientation="vertical">
 
-            <!-- Hotbar + Calibrate Card -->
+            <!-- Active Rod Quick Bar -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_card"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:padding="10dp">
+                android:padding="8dp">
+
+                <TextView
+                    android:id="@+id/btnQuickRodPrev"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:background="@drawable/bg_btn_outline"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="‹"
+                    android:textColor="@color/mono_text_primary"
+                    android:textSize="15sp" />
+
+                <LinearLayout
+                    android:id="@+id/btnQuickRodJump"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="6dp">
+
+                    <TextView
+                        android:id="@+id/tvQuickRodName"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-medium"
+                        android:maxLines="1"
+                        android:text="Auto-Adaptive (Any Rod)"
+                        android:textColor="@color/mono_text_primary"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvQuickRodMeta"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:text="CTRL +0.05 • EDGE 0.70"
+                        android:textColor="@color/mono_text_muted"
+                        android:textSize="9sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/btnQuickRodNext"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:background="@drawable/bg_btn_outline"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="›"
+                    android:textColor="@color/mono_text_primary"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <!-- Hotbar + Calibrate Card -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="7dp"
+                android:background="@drawable/bg_card"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="8dp">
 
                 <TextView
                     android:layout_width="0dp"
@@ -183,47 +264,47 @@
                     android:fontFamily="sans-serif-medium"
                     android:text="Rod Slot"
                     android:textColor="@color/mono_text_primary"
-                    android:textSize="12sp" />
+                    android:textSize="11sp" />
 
                 <TextView
                     android:id="@+id/btnSlotDec"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
                     android:background="@drawable/bg_btn_outline"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
                     android:text="−"
                     android:textColor="@color/mono_text_primary"
-                    android:textSize="14sp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/tvSlotValue"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
                     android:fontFamily="monospace"
                     android:gravity="center"
                     android:text="1"
                     android:textColor="@color/mono_white"
-                    android:textSize="13sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/btnSlotInc"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
                     android:background="@drawable/bg_btn_outline"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
                     android:text="+"
                     android:textColor="@color/mono_text_primary"
-                    android:textSize="14sp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/btnOpenCalibrator"
-                    android:layout_width="76dp"
-                    android:layout_height="28dp"
+                    android:layout_width="74dp"
+                    android:layout_height="26dp"
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_btn_outline"
                     android:clickable="true"
@@ -232,90 +313,96 @@
                     android:gravity="center"
                     android:text="Calibrate"
                     android:textColor="@color/mono_text_primary"
-                    android:textSize="11sp" />
+                    android:textSize="10sp" />
             </LinearLayout>
 
             <!-- Core Toggles -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="7dp"
                 android:background="@drawable/bg_card"
                 android:orientation="vertical"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="6dp">
+                android:paddingHorizontal="11dp"
+                android:paddingVertical="4dp">
 
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/swAutoEquip"
                     android:layout_width="match_parent"
-                    android:layout_height="32dp"
+                    android:layout_height="28dp"
                     android:checked="true"
                     android:fontFamily="sans-serif-medium"
                     android:text="Auto-Equip"
                     android:textColor="@color/mono_text_primary"
-                    android:textSize="12sp"
+                    android:textSize="11sp"
                     app:thumbTint="@color/mono_white"
                     app:trackTint="#27272A" />
 
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/swAutoCast"
                     android:layout_width="match_parent"
-                    android:layout_height="32dp"
+                    android:layout_height="28dp"
                     android:checked="true"
                     android:fontFamily="sans-serif-medium"
                     android:text="Auto-Cast"
                     android:textColor="@color/mono_text_primary"
-                    android:textSize="12sp"
+                    android:textSize="11sp"
                     app:thumbTint="@color/mono_white"
                     app:trackTint="#27272A" />
 
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/swAutoShake"
                     android:layout_width="match_parent"
-                    android:layout_height="32dp"
+                    android:layout_height="28dp"
                     android:checked="true"
                     android:fontFamily="sans-serif-medium"
                     android:text="Auto-Shake"
                     android:textColor="@color/mono_text_primary"
-                    android:textSize="12sp"
+                    android:textSize="11sp"
                     app:thumbTint="@color/mono_white"
                     app:trackTint="#27272A" />
 
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/swAutoReel"
                     android:layout_width="match_parent"
-                    android:layout_height="32dp"
+                    android:layout_height="28dp"
                     android:checked="true"
                     android:fontFamily="sans-serif-medium"
-                    android:text="Auto-Reel"
+                    android:text="Auto-Reel (Color + Bar L/R)"
                     android:textColor="@color/mono_text_primary"
-                    android:textSize="12sp"
+                    android:textSize="11sp"
                     app:thumbTint="@color/mono_white"
                     app:trackTint="#27272A" />
             </LinearLayout>
 
-            <!-- Live Status Console -->
+            <!-- Live Monochrome Reel Radar + Telemetry -->
+            <com.dorian.drift.ui.ReelPreviewBarView
+                android:id="@+id/reelPreviewBar"
+                android:layout_width="match_parent"
+                android:layout_height="16dp"
+                android:layout_marginTop="7dp" />
+
             <TextView
                 android:id="@+id/tvTelemetry"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="5dp"
                 android:background="@drawable/bg_recessed"
                 android:ellipsize="end"
                 android:fontFamily="monospace"
                 android:maxLines="2"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="8dp"
-                android:text="IDLE • VISION READY"
+                android:paddingHorizontal="9dp"
+                android:paddingVertical="6dp"
+                android:text="IDLE • RGB COLOR VISION READY"
                 android:textColor="@color/mono_text_secondary"
-                android:textSize="10sp" />
+                android:textSize="9sp" />
 
             <!-- Main Start/Stop Button -->
             <TextView
                 android:id="@+id/btnStartStop"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:layout_marginTop="10dp"
+                android:layout_height="40dp"
+                android:layout_marginTop="8dp"
                 android:background="@drawable/bg_btn_white"
                 android:clickable="true"
                 android:focusable="true"
@@ -324,17 +411,334 @@
                 android:letterSpacing="0.06"
                 android:text="START"
                 android:textColor="@color/mono_black"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- ==================== TAB 2: SETTINGS ==================== -->
-        <LinearLayout
-            android:id="@+id/panelSettings"
+        <!-- ==================== TAB 2: RODS (PRESETS & CUSTOM) ==================== -->
+        <ScrollView
+            android:id="@+id/panelRods"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:orientation="vertical"
+            android:layout_height="268dp"
+            android:layout_marginTop="10dp"
+            android:fadeScrollbars="false"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingEnd="2dp">
+
+                <!-- Crash-proof inline Rod Preset Selector -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="10dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:letterSpacing="0.08"
+                        android:text="ACTIVE ROD PRESET"
+                        android:textColor="@color/mono_text_muted"
+                        android:textSize="9sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:id="@+id/btnToggleRodList"
+                        android:layout_width="match_parent"
+                        android:layout_height="34dp"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/bg_spinner_box"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="10dp">
+
+                        <TextView
+                            android:id="@+id/tvSelectedRodLabel"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:text="Auto-Adaptive (Any Rod)"
+                            android:textColor="@color/mono_text_primary"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:id="@+id/tvRodDropArrow"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="▾"
+                            android:textColor="@color/mono_text_secondary"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <!-- Expandable inline list (zero PopupWindow / zero Android 14 BadTokenException) -->
+                    <LinearLayout
+                        android:id="@+id/layoutRodDropdownList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/bg_recessed"
+                        android:orientation="vertical"
+                        android:padding="4dp"
+                        android:visibility="gone" />
+
+                    <!-- Add Custom Rod + Delete/Reset -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <EditText
+                            android:id="@+id/etCustomRodName"
+                            android:layout_width="0dp"
+                            android:layout_height="32dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_recessed"
+                            android:hint="Custom rod name..."
+                            android:inputType="textCapWords"
+                            android:paddingHorizontal="8dp"
+                            android:singleLine="true"
+                            android:textColor="@color/mono_text_primary"
+                            android:textColorHint="@color/mono_text_muted"
+                            android:textSize="10sp" />
+
+                        <TextView
+                            android:id="@+id/btnAddCustomRod"
+                            android:layout_width="50dp"
+                            android:layout_height="32dp"
+                            android:layout_marginStart="6dp"
+                            android:background="@drawable/bg_btn_white"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:text="+ Add"
+                            android:textColor="@color/mono_black"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnDeleteOrResetRod"
+                            android:layout_width="54dp"
+                            android:layout_height="32dp"
+                            android:layout_marginStart="6dp"
+                            android:background="@drawable/bg_btn_outline"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:text="Reset"
+                            android:textColor="@color/mono_text_secondary"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Per-Rod Physics & Bar Left/Right Tuning -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="10dp">
+
+                    <TextView
+                        android:id="@+id/tvRodControl"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:text="Control: +0.05 (Bar ~35%)"
+                        android:textColor="@color/mono_text_secondary"
+                        android:textSize="10sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekRodControl"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="50"
+                        android:progress="20"
+                        android:progressTint="@color/mono_white"
+                        android:thumbTint="@color/mono_white" />
+
+                    <TextView
+                        android:id="@+id/tvCastHold"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFamily="monospace"
+                        android:text="Cast Hold: 900 ms"
+                        android:textColor="@color/mono_text_secondary"
+                        android:textSize="10sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekCastHold"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="1800"
+                        android:progress="700"
+                        android:progressTint="@color/mono_white"
+                        android:thumbTint="@color/mono_white" />
+
+                    <TextView
+                        android:id="@+id/tvSideBarRatio"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFamily="monospace"
+                        android:text="Bar L/R Edge Ratio: 0.70"
+                        android:textColor="@color/mono_text_secondary"
+                        android:textSize="10sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekSideBarRatio"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="60"
+                        android:progress="40"
+                        android:progressTint="@color/mono_white"
+                        android:thumbTint="@color/mono_white" />
+
+                    <TextView
+                        android:id="@+id/tvLeftMult"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFamily="monospace"
+                        android:text="Bar Left Mult: 1.00"
+                        android:textColor="@color/mono_text_secondary"
+                        android:textSize="10sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekLeftMult"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="130"
+                        android:progress="50"
+                        android:progressTint="@color/mono_white"
+                        android:thumbTint="@color/mono_white" />
+
+                    <TextView
+                        android:id="@+id/tvRightMult"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFamily="monospace"
+                        android:text="Bar Right Mult: 1.00"
+                        android:textColor="@color/mono_text_secondary"
+                        android:textSize="10sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekRightMult"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="130"
+                        android:progress="50"
+                        android:progressTint="@color/mono_white"
+                        android:thumbTint="@color/mono_white" />
+
+                    <TextView
+                        android:id="@+id/tvAnkleBreak"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFamily="monospace"
+                        android:text="Ankle-Break Brake: 0.45"
+                        android:textColor="@color/mono_text_secondary"
+                        android:textSize="10sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekAnkleBreak"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="120"
+                        android:progress="45"
+                        android:progressTint="@color/mono_white"
+                        android:thumbTint="@color/mono_white" />
+
+                    <TextView
+                        android:id="@+id/tvKp"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFamily="monospace"
+                        android:text="Sensitivity (Kp): 1.65"
+                        android:textColor="@color/mono_text_secondary"
+                        android:textSize="10sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekKp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="250"
+                        android:progress="115"
+                        android:progressTint="@color/mono_white"
+                        android:thumbTint="@color/mono_white" />
+
+                    <TextView
+                        android:id="@+id/tvKd"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFamily="monospace"
+                        android:text="Damping (Kd): 0.24"
+                        android:textColor="@color/mono_text_secondary"
+                        android:textSize="10sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekKd"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="100"
+                        android:progress="24"
+                        android:progressTint="@color/mono_white"
+                        android:thumbTint="@color/mono_white" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/swAutoAdaptive"
+                        android:layout_width="match_parent"
+                        android:layout_height="30dp"
+                        android:layout_marginTop="4dp"
+                        android:checked="true"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Auto-Adaptive Bar Width"
+                        android:textColor="@color/mono_text_primary"
+                        android:textSize="11sp"
+                        app:thumbTint="@color/mono_white"
+                        app:trackTint="#27272A" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/swSkipShake"
+                        android:layout_width="match_parent"
+                        android:layout_height="30dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Skip Shake (Instant Lure)"
+                        android:textColor="@color/mono_text_primary"
+                        android:textSize="11sp"
+                        app:thumbTint="@color/mono_white"
+                        app:trackTint="#27272A" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- ==================== TAB 3: VISION (COLOR & PIXEL) ==================== -->
+        <ScrollView
+            android:id="@+id/panelVision"
+            android:layout_width="match_parent"
+            android:layout_height="268dp"
+            android:layout_marginTop="10dp"
+            android:fadeScrollbars="false"
             android:visibility="gone">
 
             <LinearLayout
@@ -342,61 +746,120 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_card"
                 android:orientation="vertical"
-                android:padding="12dp">
+                android:padding="10dp">
 
                 <TextView
-                    android:id="@+id/tvCastHold"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:fontFamily="monospace"
-                    android:text="Cast Hold: 900 ms"
-                    android:textColor="@color/mono_text_secondary"
-                    android:textSize="11sp" />
+                    android:fontFamily="sans-serif-medium"
+                    android:letterSpacing="0.08"
+                    android:text="FISCH COLOR &amp; PIXEL DETECTION"
+                    android:textColor="@color/mono_text_muted"
+                    android:textSize="9sp"
+                    android:textStyle="bold" />
 
-                <SeekBar
-                    android:id="@+id/seekCastHold"
+                <!-- Fish Color Hex Row -->
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:max="1800"
-                    android:progress="700"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:id="@+id/viewFishSwatch"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:background="#434B5B" />
+
+                    <EditText
+                        android:id="@+id/etFishColorHex"
+                        android:layout_width="0dp"
+                        android:layout_height="32dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_recessed"
+                        android:fontFamily="monospace"
+                        android:hint="#434B5B"
+                        android:inputType="textCapCharacters"
+                        android:maxLength="7"
+                        android:paddingHorizontal="8dp"
+                        android:singleLine="true"
+                        android:text="#434B5B"
+                        android:textColor="@color/mono_text_primary"
+                        android:textColorHint="@color/mono_text_muted"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/btnApplyFishHex"
+                        android:layout_width="56dp"
+                        android:layout_height="32dp"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/bg_btn_white"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center"
+                        android:text="Apply"
+                        android:textColor="@color/mono_black"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvFishTol"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:fontFamily="monospace"
+                    android:text="Fish RGB Tolerance: 18"
+                    android:textColor="@color/mono_text_secondary"
+                    android:textSize="10sp" />
+
+                <SeekBar
+                    android:id="@+id/seekFishTol"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:max="44"
+                    android:progress="14"
                     android:progressTint="@color/mono_white"
                     android:thumbTint="@color/mono_white" />
 
                 <TextView
-                    android:id="@+id/tvKp"
+                    android:id="@+id/tvWhiteTol"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="2dp"
                     android:fontFamily="monospace"
-                    android:text="Sensitivity (Kp): 1.65"
+                    android:text="White Bar Tolerance (#FFF): 32"
                     android:textColor="@color/mono_text_secondary"
-                    android:textSize="11sp" />
+                    android:textSize="10sp" />
 
                 <SeekBar
-                    android:id="@+id/seekKp"
+                    android:id="@+id/seekWhiteTol"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:max="250"
-                    android:progress="115"
-                    android:progressTint="@color/mono_white"
-                    android:thumbTint="@color/mono_white" />
-
-                <TextView
-                    android:id="@+id/tvKd"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:fontFamily="monospace"
-                    android:text="Damping (Kd): 0.24"
-                    android:textColor="@color/mono_text_secondary"
-                    android:textSize="11sp" />
-
-                <SeekBar
-                    android:id="@+id/seekKd"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:max="100"
+                    android:max="62"
                     android:progress="24"
+                    android:progressTint="@color/mono_white"
+                    android:thumbTint="@color/mono_white" />
+
+                <TextView
+                    android:id="@+id/tvArrowTol"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFamily="monospace"
+                    android:text="Arrow Tolerance (#848587): 18"
+                    android:textColor="@color/mono_text_secondary"
+                    android:textSize="10sp" />
+
+                <SeekBar
+                    android:id="@+id/seekArrowTol"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:max="44"
+                    android:progress="14"
                     android:progressTint="@color/mono_white"
                     android:thumbTint="@color/mono_white" />
 
@@ -408,7 +871,7 @@
                     android:fontFamily="monospace"
                     android:text="Circle Opacity: 92%"
                     android:textColor="@color/mono_text_secondary"
-                    android:textSize="11sp" />
+                    android:textSize="10sp" />
 
                 <SeekBar
                     android:id="@+id/seekOpacity"
@@ -420,21 +883,10 @@
                     android:thumbTint="@color/mono_white" />
 
                 <androidx.appcompat.widget.SwitchCompat
-                    android:id="@+id/swSkipShake"
-                    android:layout_width="match_parent"
-                    android:layout_height="32dp"
-                    android:layout_marginTop="4dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="Skip Shake"
-                    android:textColor="@color/mono_text_primary"
-                    android:textSize="11sp"
-                    app:thumbTint="@color/mono_white"
-                    app:trackTint="#27272A" />
-
-                <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/swAutoDetectUi"
                     android:layout_width="match_parent"
-                    android:layout_height="32dp"
+                    android:layout_height="30dp"
+                    android:layout_marginTop="4dp"
                     android:checked="true"
                     android:fontFamily="sans-serif-medium"
                     android:text="Auto-Detect Hotbar"
@@ -443,28 +895,50 @@
                     app:thumbTint="@color/mono_white"
                     app:trackTint="#27272A" />
 
-                <TextView
-                    android:id="@+id/btnResetCalib"
+                <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:background="@drawable/bg_btn_outline"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:fontFamily="sans-serif-medium"
-                    android:gravity="center"
-                    android:text="Reset Calibration"
-                    android:textColor="@color/mono_text_secondary"
-                    android:textSize="11sp" />
-            </LinearLayout>
-        </LinearLayout>
+                    android:orientation="horizontal">
 
-        <!-- ==================== TAB 3: WEBHOOK ==================== -->
+                    <TextView
+                        android:id="@+id/btnResetColors"
+                        android:layout_width="0dp"
+                        android:layout_height="34dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_btn_outline"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center"
+                        android:text="Reset Colors"
+                        android:textColor="@color/mono_text_secondary"
+                        android:textSize="10sp" />
+
+                    <TextView
+                        android:id="@+id/btnResetCalib"
+                        android:layout_width="0dp"
+                        android:layout_height="34dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_btn_outline"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="sans-serif-medium"
+                        android:gravity="center"
+                        android:text="Reset Calib"
+                        android:textColor="@color/mono_text_secondary"
+                        android:textSize="10sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- ==================== TAB 4: WEBHOOK ==================== -->
         <LinearLayout
             android:id="@+id/panelWebhook"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="10dp"
             android:orientation="vertical"
             android:visibility="gone">
 
@@ -478,19 +952,19 @@
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/swWebhookEnabled"
                     android:layout_width="match_parent"
-                    android:layout_height="32dp"
+                    android:layout_height="30dp"
                     android:fontFamily="sans-serif-medium"
                     android:text="Enable Discord Webhook"
                     android:textColor="@color/mono_text_primary"
-                    android:textSize="12sp"
+                    android:textSize="11sp"
                     app:thumbTint="@color/mono_white"
                     app:trackTint="#27272A" />
 
                 <EditText
                     android:id="@+id/etOverlayWebhookUrl"
                     android:layout_width="match_parent"
-                    android:layout_height="38dp"
-                    android:layout_marginTop="8dp"
+                    android:layout_height="36dp"
+                    android:layout_marginTop="6dp"
                     android:background="@drawable/bg_recessed"
                     android:hint="https://discord.com/api/webhooks/..."
                     android:inputType="textUri"
@@ -503,8 +977,8 @@
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/swWebhookSession"
                     android:layout_width="match_parent"
-                    android:layout_height="32dp"
-                    android:layout_marginTop="6dp"
+                    android:layout_height="30dp"
+                    android:layout_marginTop="4dp"
                     android:checked="true"
                     android:fontFamily="sans-serif-medium"
                     android:text="Notify on Start / Stop"
@@ -531,20 +1005,20 @@
 
                     <TextView
                         android:id="@+id/btnMilestoneDec"
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
                         android:background="@drawable/bg_btn_outline"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center"
                         android:text="−"
                         android:textColor="@color/mono_text_primary"
-                        android:textSize="14sp" />
+                        android:textSize="13sp" />
 
                     <TextView
                         android:id="@+id/tvMilestoneVal"
-                        android:layout_width="36dp"
-                        android:layout_height="28dp"
+                        android:layout_width="34dp"
+                        android:layout_height="26dp"
                         android:fontFamily="monospace"
                         android:gravity="center"
                         android:text="5"
@@ -554,15 +1028,15 @@
 
                     <TextView
                         android:id="@+id/btnMilestoneInc"
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
                         android:background="@drawable/bg_btn_outline"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center"
                         android:text="+"
                         android:textColor="@color/mono_text_primary"
-                        android:textSize="14sp" />
+                        android:textSize="13sp" />
                 </LinearLayout>
 
                 <TextView
@@ -573,7 +1047,7 @@
                     android:background="@drawable/bg_recessed"
                     android:fontFamily="monospace"
                     android:paddingHorizontal="10dp"
-                    android:paddingVertical="7dp"
+                    android:paddingVertical="6dp"
                     android:text="Webhook standby"
                     android:textColor="@color/mono_text_muted"
                     android:textSize="10sp" />
@@ -587,7 +1061,7 @@
                     <TextView
                         android:id="@+id/btnOverlaySaveWebhook"
                         android:layout_width="0dp"
-                        android:layout_height="36dp"
+                        android:layout_height="34dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_btn_outline"
                         android:clickable="true"
@@ -601,7 +1075,7 @@
                     <TextView
                         android:id="@+id/btnOverlayTestWebhook"
                         android:layout_width="0dp"
-                        android:layout_height="36dp"
+                        android:layout_height="34dp"
                         android:layout_marginStart="8dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_btn_white"
