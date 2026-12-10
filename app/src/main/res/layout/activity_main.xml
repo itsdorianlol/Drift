@@ -61,7 +61,7 @@
                         android:fontFamily="monospace"
                         android:gravity="center"
                         android:paddingHorizontal="8dp"
-                        android:text="v0.2.0"
+                        android:text="v0.3.0"
                         android:textColor="@color/mono_text_secondary"
                         android:textSize="10sp" />
                 </LinearLayout>

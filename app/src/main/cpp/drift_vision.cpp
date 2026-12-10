@@ -675,12 +675,11 @@ Java_com_dorian_drift_vision_DriftVision_nativeAnalyzeReel(
         size_t u = static_cast<size_t>(idx);
         if (whiteHits[u] >= 2 || fishHits[u] >= 2 || arrowHits[u] >= 2) return true;
         if (bgCount >= 3) {
-            // Exact track interior RGB match (also allow dimmed off-fish bar ~#545861 when neutral)
-            if (match_rgb(avgR[u], avgG[u], avgB[u], bgR, bgG, bgB, 10)) return true;
-            if (!hasWhiteBar && sat[u] < 24 && luma[u] >= 65 && luma[u] <= 125) return true;
+            if (match_rgb(avgR[u], avgG[u], avgB[u], bgR, bgG, bgB, 12)) return true;
+            if (!hasWhiteBar && sat[u] < 28 && luma[u] >= 55 && luma[u] <= 132) return true;
             return false;
         }
-        return (sat[u] < 35 && luma[u] <= 235);
+        return (sat[u] < 40 && luma[u] <= 235);
     };
 
     int trackStart = anchorL;
@@ -691,7 +690,7 @@ Java_com_dorian_drift_vision_DriftVision_nativeAnalyzeReel(
             nonTrackCount = 0;
         } else {
             nonTrackCount++;
-            if (nonTrackCount > 8) break;
+            if (nonTrackCount > 10) break;
         }
     }
 
@@ -703,12 +702,12 @@ Java_com_dorian_drift_vision_DriftVision_nativeAnalyzeReel(
             nonTrackCount = 0;
         } else {
             nonTrackCount++;
-            if (nonTrackCount > 8) break;
+            if (nonTrackCount > 10) break;
         }
     }
 
     int trackSpan = trackEnd - trackStart + 1;
-    if (trackSpan < static_cast<int>(roiLen * 0.45f)) {
+    if (trackSpan < static_cast<int>(roiLen * 0.58f)) {
         trackStart = 0;
         trackEnd = roiLen - 1;
         trackSpan = roiLen;

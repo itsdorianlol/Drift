@@ -9,16 +9,20 @@ import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
-import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
-import android.util.DisplayMetrics
-import android.view.WindowManager
+import android.view.Display
+import android.view.Surface
 
+/**
+ * 60 FPS MediaProjection screen capture manager using live DisplayManager physical mode +
+ * Display.rotation + DisplayListener so rotating from portrait to landscape immediately resizes
+ * the VirtualDisplay without black letterbox bars on Android 11-16.
+ */
 class VisionCaptureManager(private val context: Context) {
 
-    private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val dm = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
 
     private var mediaProjection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
@@ -26,6 +30,7 @@ class VisionCaptureManager(private val context: Context) {
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
     private var frameCallback: ((Image, Int, Int) -> Unit)? = null
+    private var displayListener: DisplayManager.DisplayListener? = null
 
     @Volatile var screenWidth: Int = 1920
         private set
@@ -42,6 +47,11 @@ class VisionCaptureManager(private val context: Context) {
 
     val isCapturing: Boolean
         get() = mediaProjection != null && imageReader != null
+
+    fun getLiveScreenSize(): Pair<Int, Int> {
+        readDisplayMetrics()
+        return Pair(screenWidth, screenHeight)
+    }
 
     fun start(resultCode: Int, data: Intent, onFrame: (Image, Int, Int) -> Unit): Boolean {
         stop()
@@ -63,6 +73,18 @@ class VisionCaptureManager(private val context: Context) {
             }
         }, handler)
 
+        val dl = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId == Display.DEFAULT_DISPLAY) {
+                    checkOrientationResize()
+                }
+            }
+        }
+        displayListener = dl
+        dm.registerDisplayListener(dl, handler)
+
         rebuildSurface(proj, handler)
         return true
     }
@@ -83,19 +105,21 @@ class VisionCaptureManager(private val context: Context) {
     }
 
     private fun readDisplayMetrics() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val b = wm.currentWindowMetrics.bounds
-            screenWidth = b.width().coerceAtLeast(320)
-            screenHeight = b.height().coerceAtLeast(320)
-            screenDensity = context.resources.displayMetrics.densityDpi.coerceAtLeast(160)
+        val display = dm.getDisplay(Display.DEFAULT_DISPLAY)
+        if (display != null) {
+            val mode = display.mode
+            val minDim = minOf(mode.physicalWidth, mode.physicalHeight).coerceAtLeast(320)
+            val maxDim = maxOf(mode.physicalWidth, mode.physicalHeight).coerceAtLeast(320)
+            val rot = display.rotation
+            val landscape = (rot == Surface.ROTATION_90 || rot == Surface.ROTATION_270)
+            screenWidth = if (landscape) maxDim else minDim
+            screenHeight = if (landscape) minDim else maxDim
         } else {
-            val m = DisplayMetrics()
-            @Suppress("DEPRECATION")
-            wm.defaultDisplay.getRealMetrics(m)
+            val m = context.resources.displayMetrics
             screenWidth = m.widthPixels.coerceAtLeast(320)
             screenHeight = m.heightPixels.coerceAtLeast(320)
-            screenDensity = m.densityDpi.coerceAtLeast(160)
         }
+        screenDensity = context.resources.displayMetrics.densityDpi.coerceAtLeast(160)
     }
 
     private fun rebuildSurface(proj: MediaProjection, handler: Handler) {
@@ -112,7 +136,7 @@ class VisionCaptureManager(private val context: Context) {
 
         reader.setOnImageAvailableListener({ r ->
             val now = SystemClock.elapsedRealtime()
-            if (now - lastResizeCheckMs >= 600L) {
+            if (now - lastResizeCheckMs >= 400L) {
                 lastResizeCheckMs = now
                 val pw = screenWidth
                 val ph = screenHeight
@@ -175,6 +199,14 @@ class VisionCaptureManager(private val context: Context) {
     fun stop() {
         frameCallback = null
         currentFps = 0
+        displayListener?.let {
+            try {
+                dm.unregisterDisplayListener(it)
+            } catch (_: Throwable) {
+            }
+        }
+        displayListener = null
+
         try {
             virtualDisplay?.release()
         } catch (_: Throwable) {

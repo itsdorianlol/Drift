@@ -132,6 +132,11 @@ class DriftEngine(
             DriftState.IDLE -> Unit
 
             DriftState.EQUIP -> {
+                if (prefs.autoReel && scanReel(image).active) {
+                    reelController.reset(rod.estimatedBarWidth())
+                    transitionTo(DriftState.REEL)
+                    return
+                }
                 val (fbX, fbY) = prefs.getHotbarSlotPoint(prefs.hotbarSlot)
                 if (!equipSent) {
                     val check = vision.detectHotbar(image, prefs.hotbarSlot, fbX, fbY, prefs.autoDetectUi)
@@ -164,6 +169,11 @@ class DriftEngine(
             }
 
             DriftState.CAST -> {
+                if (prefs.autoReel && scanReel(image).active) {
+                    reelController.reset(rod.estimatedBarWidth())
+                    transitionTo(DriftState.REEL)
+                    return
+                }
                 if (lastActionMs == 0L) {
                     DriftTouchService.setHold(context, true, tapX, tapY)
                     lastActionMs = now

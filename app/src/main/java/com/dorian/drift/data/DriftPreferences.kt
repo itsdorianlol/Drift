@@ -161,6 +161,10 @@ class DriftPreferences(context: Context) {
         get() = prefs.getBoolean("auto_detect_ui", true)
         set(v) = prefs.edit().putBoolean("auto_detect_ui", v).apply()
 
+    var autoCollapseOnStart: Boolean
+        get() = prefs.getBoolean("auto_collapse_on_start", true)
+        set(v) = prefs.edit().putBoolean("auto_collapse_on_start", v).apply()
+
     var circleOpacity: Int
         get() = prefs.getInt("circle_opacity", 92).coerceIn(40, 100)
         set(v) = prefs.edit().putInt("circle_opacity", v.coerceIn(40, 100)).apply()
@@ -222,10 +226,10 @@ class DriftPreferences(context: Context) {
 
     var reelRoi: NormRect
         get() = NormRect(
-            prefs.getFloat("reel_l", 0.16f),
+            prefs.getFloat("reel_l", 0.20f),
             prefs.getFloat("reel_t", 0.72f),
-            prefs.getFloat("reel_r", 0.84f),
-            prefs.getFloat("reel_b", 0.92f)
+            prefs.getFloat("reel_r", 0.80f),
+            prefs.getFloat("reel_b", 0.90f)
         ).clamped()
         set(v) {
             val c = v.clamped()

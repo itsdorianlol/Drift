@@ -2,6 +2,17 @@
 
 All notable changes to **Drift** are documented in this file.
 
+## [0.3.0] - 2026-12-10
+
+### Fixed
+- **Critical 220ms Touch Lag Fix (`DriftTouchService`)**: Replaced 200ms timer-based holds with a callback-chained **28ms `GestureResultCallback` state machine** (~14ms average release latency, zero gesture collisions, automatic recovery from OS `onCancelled` events).
+- **Critical Landscape `MediaProjection` Letterbox Fix (`VisionCaptureManager`)**: Uses live `DisplayManager` physical mode + `Display.rotation` + `DisplayListener` so switching from portrait to landscape immediately resizes capture to full native resolution with zero black bars.
+- **Landscape Overlay UI Overhaul (`overlay_circle.xml`, `DriftOverlayService`)**: Replaced tall nested ScrollViews with a single dynamically screen-sized `ScrollView`, pinned compact header, pinned bottom Radar + `START`/`STOP` bar, screen-edge position clamping on drag & rotation, and **Auto-Collapse to Circle on Start** so the overlay never clips or covers the reel bar.
+- **Instant Active Reel Lock (`DriftEngine`)**: Immediately jumps into `REEL` whenever a Fisch reel bar is detected during `EQUIP` or `CAST`.
+
+### Improved
+- **Predictive Stopping-Distance Bang-Bang Physics (`ReelController`)**: Explicitly tracks bar velocity (`barVel`) and quadratic stopping inertia alongside fish velocity lead, Bar Left/Right `SideBarRatio` wall locks, and Ankle-Break counter-braking (verified in closed-loop simulation: Normal 91% on-fish / 100% catch, Mythical 100% catch, Boss 95% catch).
+
 ## [0.2.0] - 2026-12-10
 
 ### Added

@@ -12,22 +12,25 @@ import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
-import android.util.DisplayMetrics
 import android.view.ContextThemeWrapper
+import android.view.Display
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
@@ -71,6 +74,7 @@ class DriftOverlayService : Service() {
     }
 
     private lateinit var wm: WindowManager
+    private lateinit var dm: DisplayManager
     private lateinit var themedContext: Context
     private lateinit var prefs: DriftPreferences
     private lateinit var capture: VisionCaptureManager
@@ -80,6 +84,7 @@ class DriftOverlayService : Service() {
     private var rootView: View? = null
     private var overlayParams: WindowManager.LayoutParams? = null
     private var calibratorView: DriftCalibratorView? = null
+    private var displayListener: DisplayManager.DisplayListener? = null
     private var focusable = false
 
     @Volatile private var screenW = 1920
@@ -89,6 +94,7 @@ class DriftOverlayService : Service() {
     private lateinit var layoutCircle: View
     private lateinit var viewCircleDot: View
     private lateinit var layoutPanel: View
+    private lateinit var scrollTabBody: ScrollView
     private lateinit var tvPanelStateBadge: TextView
     private lateinit var tvPanelCatches: TextView
     private lateinit var tvTelemetry: TextView
@@ -127,6 +133,7 @@ class DriftOverlayService : Service() {
         super.onCreate()
         themedContext = ContextThemeWrapper(this, R.style.Theme_Drift)
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         readScreenSize()
 
         prefs = DriftPreferences(this)
@@ -139,27 +146,104 @@ class DriftOverlayService : Service() {
             }
         }
 
+        val dl = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId == Display.DEFAULT_DISPLAY) {
+                    uiHandler.post { onScreenGeometryChanged() }
+                }
+            }
+        }
+        displayListener = dl
+        dm.registerDisplayListener(dl, uiHandler)
+
         startForegroundNotif(withMediaProjection = false)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        readScreenSize()
-        capture.checkOrientationResize()
+        onScreenGeometryChanged()
     }
 
+    private fun onScreenGeometryChanged() {
+        readScreenSize()
+        capture.checkOrientationResize()
+        applyAdaptivePanelBounds()
+        clampOverlayToScreen()
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).roundToInt()
+
     private fun readScreenSize() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val b = wm.currentWindowMetrics.bounds
-            screenW = b.width().coerceAtLeast(320)
-            screenH = b.height().coerceAtLeast(320)
+        val display = dm.getDisplay(Display.DEFAULT_DISPLAY)
+        if (display != null) {
+            val mode = display.mode
+            val minDim = minOf(mode.physicalWidth, mode.physicalHeight).coerceAtLeast(320)
+            val maxDim = maxOf(mode.physicalWidth, mode.physicalHeight).coerceAtLeast(320)
+            val rot = display.rotation
+            val landscape = (rot == Surface.ROTATION_90 || rot == Surface.ROTATION_270)
+            screenW = if (landscape) maxDim else minDim
+            screenH = if (landscape) minDim else maxDim
         } else {
-            val m = DisplayMetrics()
-            @Suppress("DEPRECATION")
-            wm.defaultDisplay.getRealMetrics(m)
+            val m = resources.displayMetrics
             screenW = m.widthPixels.coerceAtLeast(320)
             screenH = m.heightPixels.coerceAtLeast(320)
         }
+    }
+
+    private fun applyAdaptivePanelBounds() {
+        if (rootView == null) return
+        val w = screenW
+        val h = screenH
+        val targetPanelW = minOf(dp(304), (w * 0.86f).toInt()).coerceAtLeast(dp(250))
+        val targetBodyH = (h * 0.48f).toInt().coerceIn(dp(138), dp(310))
+
+        layoutPanel.layoutParams = layoutPanel.layoutParams.apply {
+            width = targetPanelW
+        }
+        scrollTabBody.layoutParams = scrollTabBody.layoutParams.apply {
+            height = targetBodyH
+        }
+        layoutPanel.requestLayout()
+    }
+
+    private fun clampOverlayToScreen() {
+        val root = rootView ?: return
+        val p = overlayParams ?: return
+        val vw = root.width.coerceAtLeast(dp(48))
+        val vh = root.height.coerceAtLeast(dp(48))
+        val maxX = (screenW - vw - dp(6)).coerceAtLeast(0)
+        val maxY = (screenH - vh - dp(6)).coerceAtLeast(0)
+        val nx = p.x.coerceIn(dp(4), maxX)
+        val ny = p.y.coerceIn(dp(4), maxY)
+        if (nx != p.x || ny != p.y) {
+            p.x = nx
+            p.y = ny
+            try {
+                wm.updateViewLayout(root, p)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun collapseToCircle() {
+        if (rootView == null) return
+        setOverlayFocusable(false)
+        layoutRodDropdownList.visibility = View.GONE
+        tvRodDropArrow.text = "▾"
+        layoutPanel.visibility = View.GONE
+        layoutCircle.visibility = View.VISIBLE
+        uiHandler.post { clampOverlayToScreen() }
+    }
+
+    private fun expandPanel() {
+        if (rootView == null) return
+        readScreenSize()
+        applyAdaptivePanelBounds()
+        layoutCircle.visibility = View.GONE
+        layoutPanel.visibility = View.VISIBLE
+        uiHandler.post { clampOverlayToScreen() }
     }
 
     private fun currentOverlayNormRect(): NormRect? {
@@ -214,6 +298,13 @@ class DriftOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        displayListener?.let {
+            try {
+                dm.unregisterDisplayListener(it)
+            } catch (_: Throwable) {
+            }
+        }
+        displayListener = null
         engine.stop()
         capture.stop()
         isVisionRunning = false
@@ -237,7 +328,7 @@ class DriftOverlayService : Service() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Drift Active")
-            .setContentText(if (withMediaProjection) "60 FPS Color & Pixel Vision running" else "Floating circle ready")
+            .setContentText(if (withMediaProjection) "60 FPS RGB Color Vision running" else "Floating circle ready")
             .setSmallIcon(R.drawable.ic_drift_notif)
             .setContentIntent(open)
             .setOngoing(true)
@@ -284,6 +375,7 @@ class DriftOverlayService : Service() {
 
     private fun mountOverlay() {
         if (rootView != null || !Settings.canDrawOverlays(this)) return
+        readScreenSize()
         val v = LayoutInflater.from(themedContext).inflate(R.layout.overlay_circle, null)
         rootView = v
 
@@ -304,11 +396,12 @@ class DriftOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 28
-            y = 100
+            x = dp(12)
+            y = dp(48)
         }
         overlayParams = params
         bindViews(v)
+        applyAdaptivePanelBounds()
         wm.addView(v, params)
     }
 
@@ -326,6 +419,7 @@ class DriftOverlayService : Service() {
         layoutCircle = root.findViewById(R.id.layoutCircle)
         viewCircleDot = root.findViewById(R.id.viewCircleDot)
         layoutPanel = root.findViewById(R.id.layoutPanel)
+        scrollTabBody = root.findViewById(R.id.scrollTabBody)
         tvPanelStateBadge = root.findViewById(R.id.tvPanelStateBadge)
         tvPanelCatches = root.findViewById(R.id.tvPanelCatches)
         tvTelemetry = root.findViewById(R.id.tvTelemetry)
@@ -363,12 +457,7 @@ class DriftOverlayService : Service() {
         attachCircleTouch(layoutCircle)
         attachHeaderDrag(root.findViewById(R.id.layoutPanelHeader))
 
-        root.findViewById<View>(R.id.btnMinimizeCircle).setOnClickListener {
-            setOverlayFocusable(false)
-            layoutRodDropdownList.visibility = View.GONE
-            layoutPanel.visibility = View.GONE
-            layoutCircle.visibility = View.VISIBLE
-        }
+        root.findViewById<View>(R.id.btnMinimizeCircle).setOnClickListener { collapseToCircle() }
 
         // 4 Monochrome Tabs
         val tabBasics = root.findViewById<TextView>(R.id.tabBasics)
@@ -398,6 +487,7 @@ class DriftOverlayService : Service() {
             panels.forEachIndexed { i, p ->
                 p.visibility = if (i == idx) View.VISIBLE else View.GONE
             }
+            scrollTabBody.scrollTo(0, 0)
         }
         tabBasics.setOnClickListener { selectTab(0) }
         tabRods.setOnClickListener { selectTab(1) }
@@ -418,9 +508,7 @@ class DriftOverlayService : Service() {
             prefs.hotbarSlot = (prefs.hotbarSlot + 1).coerceIn(1, 9)
             tvSlotValue.text = prefs.hotbarSlot.toString()
         }
-        root.findViewById<View>(R.id.btnOpenCalibrator).setOnClickListener {
-            showCalibrator()
-        }
+        root.findViewById<View>(R.id.btnOpenCalibrator).setOnClickListener { showCalibrator() }
 
         val swAutoEquip = root.findViewById<SwitchCompat>(R.id.swAutoEquip)
         val swAutoCast = root.findViewById<SwitchCompat>(R.id.swAutoCast)
@@ -474,7 +562,7 @@ class DriftOverlayService : Service() {
                 val reset = prefs.resetActiveRodPreset()
                 if (reset != null) {
                     syncRodControls(reset)
-                    Toast.makeText(this, "Reset ${reset.name} to preset defaults", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Reset ${reset.name} to defaults", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -482,74 +570,63 @@ class DriftOverlayService : Service() {
         seekRodControl.setOnSeekBarChangeListener(simpleSeek { p ->
             if (syncingRodUi) return@simpleSeek
             val ctrl = (-0.15f + p * 0.01f).coerceIn(-0.15f, 0.35f)
-            val updated = prefs.updateActiveRod { it.copy(control = ctrl) }
-            updateRodLabels(updated)
+            updateRodLabels(prefs.updateActiveRod { it.copy(control = ctrl) })
         })
 
         seekCastHold.setOnSeekBarChangeListener(simpleSeek { p ->
             if (syncingRodUi) return@simpleSeek
-            val ms = 200 + p
-            val updated = prefs.updateActiveRod { it.copy(castHoldMs = ms) }
-            updateRodLabels(updated)
+            updateRodLabels(prefs.updateActiveRod { it.copy(castHoldMs = 200 + p) })
         })
 
         seekSideBarRatio.setOnSeekBarChangeListener(simpleSeek { p ->
             if (syncingRodUi) return@simpleSeek
             val ratio = (0.30f + p * 0.01f).coerceIn(0.30f, 0.90f)
-            val updated = prefs.updateActiveRod { it.copy(sideBarRatio = ratio) }
-            updateRodLabels(updated)
+            updateRodLabels(prefs.updateActiveRod { it.copy(sideBarRatio = ratio) })
         })
 
         seekLeftMult.setOnSeekBarChangeListener(simpleSeek { p ->
             if (syncingRodUi) return@simpleSeek
             val mult = (0.50f + p * 0.01f).coerceIn(0.50f, 1.80f)
-            val updated = prefs.updateActiveRod { it.copy(leftMult = mult) }
-            updateRodLabels(updated)
+            updateRodLabels(prefs.updateActiveRod { it.copy(leftMult = mult) })
         })
 
         seekRightMult.setOnSeekBarChangeListener(simpleSeek { p ->
             if (syncingRodUi) return@simpleSeek
             val mult = (0.50f + p * 0.01f).coerceIn(0.50f, 1.80f)
-            val updated = prefs.updateActiveRod { it.copy(rightMult = mult) }
-            updateRodLabels(updated)
+            updateRodLabels(prefs.updateActiveRod { it.copy(rightMult = mult) })
         })
 
         seekAnkleBreak.setOnSeekBarChangeListener(simpleSeek { p ->
             if (syncingRodUi) return@simpleSeek
             val ab = (p * 0.01f).coerceIn(0.0f, 1.20f)
-            val updated = prefs.updateActiveRod { it.copy(ankleBreak = ab) }
-            updateRodLabels(updated)
+            updateRodLabels(prefs.updateActiveRod { it.copy(ankleBreak = ab) })
         })
 
         seekKp.setOnSeekBarChangeListener(simpleSeek { p ->
             if (syncingRodUi) return@simpleSeek
             val v = (0.50f + p * 0.01f).coerceIn(0.50f, 3.00f)
-            val updated = prefs.updateActiveRod { it.copy(kp = v) }
-            updateRodLabels(updated)
+            updateRodLabels(prefs.updateActiveRod { it.copy(kp = v) })
         })
 
         seekKd.setOnSeekBarChangeListener(simpleSeek { p ->
             if (syncingRodUi) return@simpleSeek
             val v = (p * 0.01f).coerceIn(0.0f, 1.00f)
-            val updated = prefs.updateActiveRod { it.copy(kd = v) }
-            updateRodLabels(updated)
+            updateRodLabels(prefs.updateActiveRod { it.copy(kd = v) })
         })
 
         swAutoAdaptive.setOnCheckedChangeListener { _, checked ->
             if (syncingRodUi) return@setOnCheckedChangeListener
-            val updated = prefs.updateActiveRod { it.copy(autoAdaptive = checked) }
-            updateRodLabels(updated)
+            updateRodLabels(prefs.updateActiveRod { it.copy(autoAdaptive = checked) })
         }
 
         swSkipShake.setOnCheckedChangeListener { _, checked ->
             if (syncingRodUi) return@setOnCheckedChangeListener
-            val updated = prefs.updateActiveRod { it.copy(skipShake = checked) }
-            updateRodLabels(updated)
+            updateRodLabels(prefs.updateActiveRod { it.copy(skipShake = checked) })
         }
 
         syncRodControls(prefs.getActiveRod())
 
-        // ==================== TAB 3: VISION (COLOR & PIXEL) ====================
+        // ==================== TAB 3: VISION ====================
         val viewFishSwatch = root.findViewById<View>(R.id.viewFishSwatch)
         val etFishColorHex = root.findViewById<EditText>(R.id.etFishColorHex)
         val tvFishTol = root.findViewById<TextView>(R.id.tvFishTol)
@@ -560,14 +637,14 @@ class DriftOverlayService : Service() {
         val seekArrowTol = root.findViewById<SeekBar>(R.id.seekArrowTol)
         val tvOpacity = root.findViewById<TextView>(R.id.tvOpacity)
         val seekOpacity = root.findViewById<SeekBar>(R.id.seekOpacity)
+        val swAutoCollapse = root.findViewById<SwitchCompat>(R.id.swAutoCollapse)
         val swAutoDetectUi = root.findViewById<SwitchCompat>(R.id.swAutoDetectUi)
 
         makeEditFocusable(etFishColorHex)
 
         fun syncVisionControls() {
             val rgb = prefs.fishColorRgb
-            val hex = String.format("#%06X", rgb and 0xFFFFFF)
-            etFishColorHex.setText(hex)
+            etFishColorHex.setText(String.format("#%06X", rgb and 0xFFFFFF))
             viewFishSwatch.setBackgroundColor(0xFF000000.toInt() or (rgb and 0xFFFFFF))
 
             tvFishTol.text = "Fish RGB Tolerance: ${prefs.fishColorTolerance}"
@@ -583,6 +660,7 @@ class DriftOverlayService : Service() {
             seekOpacity.progress = (prefs.circleOpacity - 40).coerceIn(0, 60)
             layoutCircle.alpha = prefs.circleOpacity / 100f
 
+            swAutoCollapse.isChecked = prefs.autoCollapseOnStart
             swAutoDetectUi.isChecked = prefs.autoDetectUi
         }
         syncVisionControls()
@@ -625,6 +703,7 @@ class DriftOverlayService : Service() {
             layoutCircle.alpha = pct / 100f
         })
 
+        swAutoCollapse.setOnCheckedChangeListener { _, c -> prefs.autoCollapseOnStart = c }
         swAutoDetectUi.setOnCheckedChangeListener { _, c -> prefs.autoDetectUi = c }
 
         root.findViewById<View>(R.id.btnResetColors).setOnClickListener {
@@ -692,8 +771,7 @@ class DriftOverlayService : Service() {
     private fun cycleRod(delta: Int) {
         val list = prefs.getRods()
         if (list.isEmpty()) return
-        val curIdx = prefs.getActiveRodIndex()
-        val nextIdx = (curIdx + delta + list.size) % list.size
+        val nextIdx = (prefs.getActiveRodIndex() + delta + list.size) % list.size
         val chosen = list[nextIdx]
         prefs.selectedRodId = chosen.id
         syncRodControls(chosen)
@@ -702,14 +780,13 @@ class DriftOverlayService : Service() {
     private fun rebuildRodDropdownList() {
         layoutRodDropdownList.removeAllViews()
         val activeId = prefs.selectedRodId
-        val rods = prefs.getRods()
-        for (rod in rods) {
+        for (rod in prefs.getRods()) {
             val selected = (rod.id == activeId)
             val row = TextView(themedContext).apply {
                 val suffix = if (rod.isCustom) " [Custom]" else String.format(" (%+.2f)", rod.control)
                 text = "${rod.name}$suffix"
                 textSize = 11f
-                setPadding(22, 16, 22, 16)
+                setPadding(dp(10), dp(7), dp(10), dp(7))
                 if (selected) {
                     setBackgroundResource(R.drawable.bg_btn_white)
                     setTextColor(Color.BLACK)
@@ -761,7 +838,7 @@ class DriftOverlayService : Service() {
         tvRightMult.text = String.format("Bar Right Mult: %.2f", rod.rightMult)
         tvAnkleBreak.text = String.format("Ankle-Break Brake: %.2f", rod.ankleBreak)
         tvKp.text = String.format("Sensitivity (Kp): %.2f", rod.kp)
-        tvKd.text = String.format("Damping (Kd): %.2f", rod.kd)
+        tvKd.text = String.format("Brake / Damping (Kd): %.2f", rod.kd)
     }
 
     private fun simpleSeek(onChange: (Int) -> Unit): SeekBar.OnSeekBarChangeListener {
@@ -794,6 +871,9 @@ class DriftOverlayService : Service() {
         }
         readScreenSize()
         capture.checkOrientationResize()
+        if (prefs.autoCollapseOnStart) {
+            collapseToCircle()
+        }
         engine.start()
     }
 
@@ -885,6 +965,7 @@ class DriftOverlayService : Service() {
             val p = overlayParams ?: return@setOnTouchListener false
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    readScreenSize()
                     initX = p.x
                     initY = p.y
                     touchX = ev.rawX
@@ -902,16 +983,17 @@ class DriftOverlayService : Service() {
                         dragged = true
                         uiHandler.removeCallbacks(longPressRunnable)
                     }
-                    p.x = initX + dx
-                    p.y = initY + dy
+                    val maxX = (screenW - circle.width.coerceAtLeast(dp(48)) - dp(4)).coerceAtLeast(0)
+                    val maxY = (screenH - circle.height.coerceAtLeast(dp(48)) - dp(4)).coerceAtLeast(0)
+                    p.x = (initX + dx).coerceIn(dp(4), maxX)
+                    p.y = (initY + dy).coerceIn(dp(4), maxY)
                     rootView?.let { wm.updateViewLayout(it, p) }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     uiHandler.removeCallbacks(longPressRunnable)
                     if (!dragged && !longPressed && (SystemClock.uptimeMillis() - downTime) < 550L) {
-                        layoutCircle.visibility = View.GONE
-                        layoutPanel.visibility = View.VISIBLE
+                        expandPanel()
                     }
                     true
                 }
@@ -929,6 +1011,7 @@ class DriftOverlayService : Service() {
             val p = overlayParams ?: return@setOnTouchListener false
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    readScreenSize()
                     initX = p.x
                     initY = p.y
                     touchX = ev.rawX
@@ -936,9 +1019,12 @@ class DriftOverlayService : Service() {
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    p.x = initX + (ev.rawX - touchX).toInt()
-                    p.y = initY + (ev.rawY - touchY).toInt()
-                    rootView?.let { wm.updateViewLayout(it, p) }
+                    val root = rootView ?: return@setOnTouchListener true
+                    val maxX = (screenW - root.width.coerceAtLeast(dp(200)) - dp(4)).coerceAtLeast(0)
+                    val maxY = (screenH - root.height.coerceAtLeast(dp(200)) - dp(4)).coerceAtLeast(0)
+                    p.x = (initX + (ev.rawX - touchX).toInt()).coerceIn(dp(4), maxX)
+                    p.y = (initY + (ev.rawY - touchY).toInt()).coerceIn(dp(4), maxY)
+                    wm.updateViewLayout(root, p)
                     true
                 }
                 else -> false

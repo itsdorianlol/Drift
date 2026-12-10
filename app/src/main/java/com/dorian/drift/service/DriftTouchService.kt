@@ -17,8 +17,9 @@ import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
 /**
- * Isolated Accessibility touch engine using Android's GestureDescription.StrokeDescription
- * stroke continuation (willContinue = true -> continueStroke) for smooth, unbroken holds.
+ * Isolated low-latency Accessibility touch engine using callback-chained 28ms StrokeDescription
+ * segments. Eliminates Android gesture queuing lag (~14ms avg release latency) and auto-recovers
+ * from any OS gesture cancellation.
  */
 class DriftTouchService : AccessibilityService() {
 
@@ -27,6 +28,9 @@ class DriftTouchService : AccessibilityService() {
         private const val CMD_TAP: Byte = 1
         private const val CMD_HOLD_START: Byte = 2
         private const val CMD_HOLD_RELEASE: Byte = 3
+
+        private const val HOLD_SEGMENT_MS = 28L
+        private const val RELEASE_TAIL_MS = 1L
 
         @Volatile
         private var clientSock: DatagramSocket? = null
@@ -100,20 +104,22 @@ class DriftTouchService : AccessibilityService() {
         }
     }
 
+    private data class PendingTap(val x: Float, val y: Float, val durationMs: Long)
+
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var serverSock: DatagramSocket? = null
     @Volatile private var listener: Thread? = null
 
-    private var isHolding = false
+    private var wantHold = false
     private var holdX = 500f
     private var holdY = 500f
+    private var gestureInFlight = false
     private var activeStroke: GestureDescription.StrokeDescription? = null
+    private var pendingTap: PendingTap? = null
 
-    private val holdChainRunnable = object : Runnable {
-        override fun run() {
-            if (!isHolding) return
-            continueHoldSegment()
-            mainHandler.postDelayed(this, 160L)
+    private val recoverRunnable = Runnable {
+        if (wantHold && !gestureInFlight) {
+            driveStateMachine()
         }
     }
 
@@ -124,10 +130,17 @@ class DriftTouchService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
 
-    override fun onInterrupt() = releaseHold()
+    override fun onInterrupt() {
+        wantHold = false
+        pendingTap = null
+        mainHandler.removeCallbacks(recoverRunnable)
+        driveStateMachine()
+    }
 
     override fun onDestroy() {
-        releaseHold()
+        wantHold = false
+        pendingTap = null
+        mainHandler.removeCallbacks(recoverRunnable)
         stopServer()
         super.onDestroy()
     }
@@ -179,66 +192,115 @@ class DriftTouchService : AccessibilityService() {
         mainHandler.post {
             when (cmd) {
                 CMD_TAP -> {
-                    releaseHold()
-                    dispatchSimpleTap(x, y, durMs.toLong().coerceIn(20L, 1200L))
+                    wantHold = false
+                    pendingTap = PendingTap(x, y, durMs.toLong().coerceIn(20L, 1200L))
+                    driveStateMachine()
                 }
                 CMD_HOLD_START -> {
                     holdX = x
                     holdY = y
-                    if (!isHolding) {
-                        isHolding = true
-                        mainHandler.removeCallbacks(holdChainRunnable)
-                        startHoldSegment()
-                        mainHandler.postDelayed(holdChainRunnable, 160L)
-                    }
+                    pendingTap = null
+                    wantHold = true
+                    driveStateMachine()
                 }
-                CMD_HOLD_RELEASE -> releaseHold()
+                CMD_HOLD_RELEASE -> {
+                    wantHold = false
+                    driveStateMachine()
+                }
             }
         }
     }
 
-    private fun startHoldSegment() {
+    private fun driveStateMachine() {
+        if (gestureInFlight) return
+
+        val prev = activeStroke
+        if (wantHold) {
+            dispatchHoldSegment(prev)
+            return
+        }
+
+        // Release any open continued stroke first
+        if (prev != null) {
+            dispatchReleaseTail(prev)
+            return
+        }
+
+        // Execute queued tap once finger is cleanly up
+        val tap = pendingTap
+        if (tap != null) {
+            pendingTap = null
+            dispatchSimpleTap(tap.x, tap.y, tap.durationMs)
+        }
+    }
+
+    private fun dispatchHoldSegment(prev: GestureDescription.StrokeDescription?) {
         try {
             val path = Path().apply { moveTo(holdX, holdY) }
-            val stroke = GestureDescription.StrokeDescription(path, 0L, 200L, true)
+            val stroke = if (prev != null) {
+                prev.continueStroke(path, 0L, HOLD_SEGMENT_MS, true)
+            } else {
+                GestureDescription.StrokeDescription(path, 0L, HOLD_SEGMENT_MS, true)
+            }
             activeStroke = stroke
-            val gesture = GestureDescription.Builder().addStroke(stroke).build()
-            dispatchGesture(gesture, null, mainHandler)
+            gestureInFlight = true
+            val ok = dispatchGesture(
+                GestureDescription.Builder().addStroke(stroke).build(),
+                object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        gestureInFlight = false
+                        driveStateMachine()
+                    }
+
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        gestureInFlight = false
+                        activeStroke = null
+                        if (wantHold) {
+                            mainHandler.removeCallbacks(recoverRunnable)
+                            mainHandler.postDelayed(recoverRunnable, 12L)
+                        } else {
+                            driveStateMachine()
+                        }
+                    }
+                },
+                mainHandler
+            )
+            if (!ok) {
+                gestureInFlight = false
+                activeStroke = null
+            }
         } catch (_: Throwable) {
+            gestureInFlight = false
             activeStroke = null
         }
     }
 
-    private fun continueHoldSegment() {
-        val prev = activeStroke
-        if (prev == null) {
-            startHoldSegment()
-            return
-        }
+    private fun dispatchReleaseTail(prev: GestureDescription.StrokeDescription) {
+        activeStroke = null
         try {
             val path = Path().apply { moveTo(holdX, holdY) }
-            val next = prev.continueStroke(path, 0L, 200L, true)
-            activeStroke = next
-            val gesture = GestureDescription.Builder().addStroke(next).build()
-            dispatchGesture(gesture, null, mainHandler)
-        } catch (_: Throwable) {
-            startHoldSegment()
-        }
-    }
+            val end = prev.continueStroke(path, 0L, RELEASE_TAIL_MS, false)
+            gestureInFlight = true
+            val ok = dispatchGesture(
+                GestureDescription.Builder().addStroke(end).build(),
+                object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        gestureInFlight = false
+                        driveStateMachine()
+                    }
 
-    private fun releaseHold() {
-        mainHandler.removeCallbacks(holdChainRunnable)
-        val wasHolding = isHolding
-        isHolding = false
-        val prev = activeStroke
-        activeStroke = null
-        if (wasHolding && prev != null) {
-            try {
-                val path = Path().apply { moveTo(holdX, holdY) }
-                val end = prev.continueStroke(path, 0L, 20L, false)
-                dispatchGesture(GestureDescription.Builder().addStroke(end).build(), null, mainHandler)
-            } catch (_: Throwable) {
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        gestureInFlight = false
+                        driveStateMachine()
+                    }
+                },
+                mainHandler
+            )
+            if (!ok) {
+                gestureInFlight = false
             }
+        } catch (_: Throwable) {
+            gestureInFlight = false
         }
     }
 
@@ -246,8 +308,27 @@ class DriftTouchService : AccessibilityService() {
         try {
             val path = Path().apply { moveTo(x, y) }
             val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
-            dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, mainHandler)
+            gestureInFlight = true
+            val ok = dispatchGesture(
+                GestureDescription.Builder().addStroke(stroke).build(),
+                object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        gestureInFlight = false
+                        driveStateMachine()
+                    }
+
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        gestureInFlight = false
+                        driveStateMachine()
+                    }
+                },
+                mainHandler
+            )
+            if (!ok) {
+                gestureInFlight = false
+            }
         } catch (_: Throwable) {
+            gestureInFlight = false
         }
     }
 }
